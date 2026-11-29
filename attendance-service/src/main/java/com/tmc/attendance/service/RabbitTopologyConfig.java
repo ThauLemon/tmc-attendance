@@ -33,6 +33,7 @@ public class RabbitTopologyConfig {
     @Bean
     Queue attendanceQueue() {
         return QueueBuilder.durable(AttendanceMessaging.QUEUE)
+                .quorum()
                 .deadLetterExchange(AttendanceMessaging.DEAD_LETTER_EXCHANGE)
                 .deadLetterRoutingKey(AttendanceMessaging.DEAD_LETTER_QUEUE)
                 .build();
@@ -40,7 +41,9 @@ public class RabbitTopologyConfig {
 
     @Bean
     Queue deadLetterQueue() {
-        return QueueBuilder.durable(AttendanceMessaging.DEAD_LETTER_QUEUE).build();
+        return QueueBuilder.durable(AttendanceMessaging.DEAD_LETTER_QUEUE)
+                .quorum()
+                .build();
     }
 
     @Bean
