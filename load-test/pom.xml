@@ -17,5 +17,23 @@
       <groupId>com.tmc.attendance</groupId>
       <artifactId>contracts</artifactId>
     </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.5.0</version>
+        <configuration>
+          <mainClass>com.tmc.attendance.loadtest.LoadTestMain</mainClass>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
 </project>
