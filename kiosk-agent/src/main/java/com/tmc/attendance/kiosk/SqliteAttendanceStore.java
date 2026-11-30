@@ -37,7 +37,9 @@ public class SqliteAttendanceStore implements IAttendanceStore {
 
     @Override
     public void updateStatus(String transactionId, AttendanceStatus status) {
-        jdbc.update("UPDATE attendance_event SET status = ? WHERE transaction_id = ?", status.name(), transactionId);
+        // Trạng thái đổi thì phải gửi lại lên trung tâm, kể cả khi bản cũ đã đồng bộ.
+        jdbc.update("UPDATE attendance_event SET status = ?, synced = 0 WHERE transaction_id = ? AND status <> ?",
+                status.name(), transactionId, status.name());
     }
 
     @Override
@@ -59,6 +61,13 @@ public class SqliteAttendanceStore implements IAttendanceStore {
     @Override
     public void markSynced(String transactionId) {
         jdbc.update("UPDATE attendance_event SET synced = 1 WHERE transaction_id = ?", transactionId);
+    }
+
+    @Override
+    public void markSynced(AttendanceEvent published) {
+        // Chỉ đánh dấu nếu trạng thái vẫn là trạng thái đã gửi; nếu vừa đổi thì để lượt sau gửi lại.
+        jdbc.update("UPDATE attendance_event SET synced = 1 WHERE transaction_id = ? AND status = ?",
+                published.transactionId(), published.status().name());
     }
 
     private static AttendanceEvent mapRow(ResultSet rs, int rowNum) throws SQLException {

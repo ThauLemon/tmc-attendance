@@ -4,6 +4,26 @@ server:
 spring:
   application:
     name: identity-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/attendance
+    username: tmc
+    password: tmc
+  sql:
+    init:
+      mode: always
+
+tmc:
+  auth:
+    # Khóa ký access token, dùng chung với attendance-service và kiosk-agent. Môi trường thật: đặt TMC_AUTH_SECRET.
+    secret: ${TMC_AUTH_SECRET:dev-only-secret-change-me-0123456789}
+
+identity:
+  token-ttl: 8h
+  # Tạo sẵn nhân viên E0001..E1400 và tài khoản quản trị cho demo. Tắt ở môi trường thật.
+  seed-demo-data: true
+  demo-employee-count: 1400
+  demo-employee-pin: "123456"
+  demo-staff-password: "Tmc@2026"
 
 management:
   endpoints:

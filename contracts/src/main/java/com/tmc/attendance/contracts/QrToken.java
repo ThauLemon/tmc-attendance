@@ -1,7 +1,7 @@
 package com.tmc.attendance.contracts;
 
 /**
- * Định dạng QR token (ADR-08). BẢN NHÁP: Châu và Hưng chốt trong contracts/.
+ * Định dạng QR token (ADR-08). Phía điện thoại: identity-service/static/app.js.
  *
  * <pre>
  * v1.&lt;deviceId&gt;.&lt;issuedAtEpochSeconds&gt;.&lt;nonce&gt;.&lt;signatureBase64Url&gt;

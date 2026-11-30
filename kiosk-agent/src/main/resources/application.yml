@@ -25,15 +25,30 @@ spring:
     template:
       mandatory: true
 
+tmc:
+  auth:
+    # Dùng chung với identity-service để kiểm token của bảo vệ và tự ký token máy (vai trò KIOSK).
+    secret: ${TMC_AUTH_SECRET:dev-only-secret-change-me-0123456789}
+
 kiosk:
   kiosk-id: kiosk-local
   site-id: site-01
   simulator-mode: OK
   confirm-timeout: 5s
   sync-interval-ms: 2000
+  # Giao dịch PENDING lâu hơn mức này mới bị đối soát định kỳ (tránh đụng lượt quét đang chạy).
+  recovery-min-age: 30s
+  qr:
+    ttl: 15s
+    clock-skew: 3s
+    max-key-list-age: 24h
+  identity:
+    base-url: http://localhost:8081
+    timeout: 3s
+    sync-interval-ms: 30000
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics

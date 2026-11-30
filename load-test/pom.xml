@@ -17,5 +17,28 @@
       <groupId>com.tmc.attendance</groupId>
       <artifactId>contracts</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
+
+  <build>
+    <plugins>
+      <!-- Đóng gói thành jar chạy được: java -jar load-test/target/load-test-0.1.0-SNAPSHOT.jar ...
+           Dockerfile chung cũng dùng jar này cho service load-test (profile tools) trong docker-compose. -->
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <mainClass>com.tmc.attendance.loadtest.LoadTestMain</mainClass>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
 </project>
