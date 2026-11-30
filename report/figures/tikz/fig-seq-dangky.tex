@@ -1,0 +1,27 @@
+% Sơ đồ seq-dangky (biên dịch riêng: pdflatex fig-seq-dangky.tex)
+\documentclass[12pt,border=4pt]{standalone}
+\input{tikz-preamble}
+\begin{document}
+\begin{sequencediagram}
+\newthread{nv}{Nhân viên}
+\newinst[2.2]{web}{employee-qr-web}
+\newinst[3.2]{ids}{Identity Service}
+\newinst[3.2]{k}{Kiosk Agent}
+\begin{call}{nv}{mã NV + PIN}{web}{}
+  \begin{call}{web}{POST /api/auth/login}{ids}{access token}
+  \end{call}
+  \begin{callself}{web}{tạo cặp khóa P-256}{}
+  \end{callself}
+  \begin{call}{web}{POST /api/devices: khóa công khai}{ids}{deviceId}
+    \begin{callself}{ids}{thu hồi máy cũ, audit}{}
+    \end{callself}
+  \end{call}
+\end{call}
+\begin{call}{k}{GET /api/device-keys mỗi 30 giây}{ids}{khóa ACTIVE}
+\end{call}
+\begin{sdblock}{Mỗi 15 giây, không cần mạng}{}
+  \begin{callself}{web}{ký v1.deviceId.ts.nonce}{QR mới}
+  \end{callself}
+\end{sdblock}
+\end{sequencediagram}
+\end{document}

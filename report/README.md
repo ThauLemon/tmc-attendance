@@ -4,7 +4,12 @@ Bản PDF đã biên dịch: [BTL_KTPM_M2.pdf](BTL_KTPM_M2.pdf).
 
 ## Biên dịch
 
-**Overleaf:** nén cả thư mục `report/` thành zip, tải lên Overleaf, chọn compiler **pdfLaTeX**, main document `main.tex`.
+**Overleaf:** tải `report-overleaf.zip` (hoặc nén thư mục `report/`, bỏ `build/`) lên Overleaf bằng New Project → Upload Project,
+chọn compiler **pdfLaTeX**, main document `main.tex`.
+
+Các sơ đồ TikZ đã được biên dịch sẵn thành PDF trong `figures/tikz/`, nên tài liệu chính không nạp TikZ và biên dịch nhanh,
+vừa giới hạn thời gian của Overleaf bản miễn phí. Muốn sửa một sơ đồ: sửa `figures/tikz/fig-<tên>.tex` rồi biên dịch riêng file đó
+(`cd figures/tikz && pdflatex fig-<tên>.tex`; trên Overleaf có thể chọn file đó làm main document tạm thời) để tạo lại PDF.
 
 **Máy cá nhân** (TeX Live / MiKTeX, cần các gói `vntex`, `babel-vietnamese`, `pgf-umlsd`, `xurl`):
 
@@ -31,6 +36,7 @@ latexmk -pdf main.tex      # hoặc chạy pdflatex main.tex hai lần
 | `chapters/10-reflection.tex` | Reflection |
 | `chapters/11-ket-luan.tex` | Kết luận, phân công, tài liệu tham khảo |
 | `figures/` | Logo trường và hình dùng lại từ báo cáo M1 |
+| `figures/tikz/` | Nguồn TikZ của 8 sơ đồ (`fig-*.tex`, preamble chung `tikz-preamble.tex`) và PDF đã biên dịch |
 
 ## Trước khi nộp
 

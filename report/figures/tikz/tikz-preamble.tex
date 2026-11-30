@@ -1,0 +1,29 @@
+% Preamble dùng chung cho các sơ đồ trong figures/tikz/. Mỗi sơ đồ biên dịch riêng ra PDF:
+%   cd figures/tikz && pdflatex fig-cc.tex
+% Báo cáo chính chỉ chèn file PDF, nên Overleaf không phải vẽ lại TikZ mỗi lần biên dịch.
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\DeclareUnicodeCharacter{2264}{\ensuremath{\le}}
+\DeclareUnicodeCharacter{2265}{\ensuremath{\ge}}
+\DeclareUnicodeCharacter{2192}{\ensuremath{\rightarrow}}
+\DeclareUnicodeCharacter{2190}{\ensuremath{\leftarrow}}
+\DeclareUnicodeCharacter{2194}{\ensuremath{\leftrightarrow}}
+\DeclareUnicodeCharacter{00D7}{\ensuremath{\times}}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.multipart,fit,backgrounds,calc,babel}
+\usepackage{pgf-umlsd}
+
+\tikzset{
+  comp/.style={draw, rounded corners=2pt, fill=blue!6, align=center, font=\footnotesize, minimum height=9mm, inner sep=3pt},
+  ext/.style={draw, rounded corners=2pt, fill=gray!15, align=center, font=\footnotesize, minimum height=9mm, inner sep=3pt},
+  store/.style={draw, cylinder, shape border rotate=90, aspect=0.15, fill=orange!10, align=center, font=\footnotesize, minimum height=10mm, inner sep=2pt},
+  queue/.style={draw, fill=green!8, align=center, font=\footnotesize, minimum height=8mm, inner sep=3pt},
+  design/.style={draw, dashed, rounded corners=2pt, fill=white, align=center, font=\footnotesize, minimum height=9mm, inner sep=3pt},
+  iface/.style={draw, rounded corners=1pt, fill=yellow!12, align=center, font=\scriptsize\ttfamily, inner sep=2pt},
+  zone/.style={draw, rounded corners=4pt, dashed, inner sep=6pt, fill=black!2},
+  arr/.style={-{Stealth[length=2mm]}, thick},
+  darr/.style={-{Stealth[length=2mm]}, thick, dashed},
+  lbl/.style={font=\scriptsize, fill=white, inner sep=1pt, align=center}
+}

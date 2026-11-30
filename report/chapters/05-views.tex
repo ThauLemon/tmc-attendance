@@ -11,21 +11,8 @@ và thêm implementation view, work assignment view trong nhóm allocation.
 
 \begin{figure}[H]
 \centering
-\resizebox{\linewidth}{!}{%
-\begin{tikzpicture}[node distance=9mm and 6mm]
-  \node[comp, minimum width=3cm] (id) {identity-service};
-  \node[comp, minimum width=3cm, right=of id] (kiosk) {kiosk-agent};
-  \node[comp, minimum width=3cm, right=of kiosk] (att) {attendance-service};
-  \node[comp, minimum width=2.4cm, right=of att, fill=gray!10] (lt) {load-test};
-  \node[comp, fill=yellow!15, minimum width=7cm, below=14mm of kiosk, xshift=-10mm] (audit) {audit-lib\\\scriptsize JdbcAuditWriter, RbacPolicy, RbacInterceptor, HmacAccessTokenService};
-  \node[comp, fill=green!10, minimum width=13cm, below=10mm of audit, xshift=10mm] (contracts) {contracts\\\scriptsize IQrValidator, IGateController, IAttendanceStore, IAttendancePublisher, IAuditWriter, QrToken, QrTokenSigner, AttendanceEvent, DeviceKey};
-  \draw[arr] (id) -- (audit); \draw[arr] (kiosk) -- (audit); \draw[arr] (att) -- (audit);
-  \draw[arr] (audit) -- (contracts);
-  \draw[arr] (id.south west) to[bend right=25] (contracts.north west);
-  \draw[arr] (att.south) to[bend left=15] (contracts.north east);
-  \draw[arr] (lt.south) to[bend left=10] (contracts.north east);
-  \draw[arr] (kiosk.south east) -- (contracts.north -| kiosk.south east);
-\end{tikzpicture}}
+% Nguồn: figures/tikz/fig-module-tong.tex
+\includegraphics[width=\linewidth]{figures/tikz/fig-module-tong.pdf}
 \caption{Module view: phân rã Maven multi-module và quan hệ ``uses''. Mũi tên chỉ đi xuống \texttt{contracts}/\texttt{audit-lib}}
 \label{fig:module-tong}
 \end{figure}
@@ -37,43 +24,8 @@ Quy tắc này được Maven kiểm khi build: một module không khai báo ph
 
 \begin{figure}[H]
 \centering
-\resizebox{\linewidth}{!}{%
-\begin{tikzpicture}
-  % Cột 1-2: lớp điều phối
-  \node[comp, minimum width=3cm] (ctrl) at (0,0.2) {KioskController};
-  \node[comp, minimum width=3cm] (as) at (0,-1.6) {AccessService};
-  \node[comp, minimum width=3cm] (rec) at (0,-3.4) {PendingTransaction-\\Recovery};
-  \node[comp, minimum width=3cm] (sync) at (0,-5.2) {AttendanceSyncWorker};
-  % Cột 3: interface trong contracts
-  \node[iface, minimum width=3.2cm] (iqv) at (5.2,0) {IQrValidator};
-  \node[iface, minimum width=3.2cm] (igc) at (5.2,-1.6) {IGateController};
-  \node[iface, minimum width=3.2cm] (ias) at (5.2,-3.4) {IAttendanceStore};
-  \node[iface, minimum width=3.2cm] (pub) at (5.2,-5.2) {IAttendancePublisher};
-  % Cột 4: cài đặt
-  \node[comp, minimum width=3.6cm] (sqv) at (10,0) {qr.SignedQrValidator};
-  \node[comp, minimum width=3.6cm] (ts) at (10,-1.6) {TurnstileSimulator};
-  \node[comp, minimum width=3.6cm] (store) at (10,-3.4) {SqliteAttendanceStore};
-  \node[comp, minimum width=3.6cm] (rap) at (10,-5.2) {RabbitAttendancePublisher};
-  % Phía trên: gói qr
-  \node[comp, minimum width=4.4cm] (rules) at (10.6,2.2) {QrValidationRule (theo @Order):\\\scriptsize Freshness → DeviceSignature\\\scriptsize → AntiPassback → NonceReplay};
-  \node[iface, minimum width=3.2cm] (dir) at (5.2,2.2) {IDeviceKeyDirectory};
-  \node[iface] (nr) at (9.2,4.0) {INonceRegistry};
-  \node[iface] (pt) at (12.2,4.0) {IPresenceTracker};
-  \node[comp, minimum width=3cm] (job) at (0,4.0) {qr.DeviceKeySyncJob};
-  \node[iface, minimum width=3.2cm] (src) at (5.2,4.0) {IDeviceKeySource};
-
-  \draw[arr] (ctrl) -- (as);
-  \draw[arr] (as) -- (iqv.west); \draw[arr] (as) -- (igc); \draw[arr] (as) -- (ias.west);
-  \draw[arr] (rec) -- (igc.west); \draw[arr] (rec) -- (ias);
-  \draw[arr] (sync) -- (ias.west); \draw[arr] (sync) -- (pub);
-  \draw[darr] (sqv) -- (iqv); \draw[darr] (ts) -- (igc); \draw[darr] (store) -- (ias); \draw[darr] (rap) -- (pub);
-  \draw[arr] (sqv) -- (rules); \draw[arr] (sqv.north west) -- (dir.south east);
-  \draw[arr] (rules) -- (nr); \draw[arr] (rules) -- (pt);
-  \draw[arr] (job) -- (src);
-  \begin{scope}[on background layer]
-    \node[zone, fit=(rules)(dir)(nr)(pt)(job)(src), inner sep=6pt, label={[font=\scriptsize\bfseries]above left:gói kiosk.qr (ADR-08)}] {};
-  \end{scope}
-\end{tikzpicture}}
+% Nguồn: figures/tikz/fig-module-kiosk.tex
+\includegraphics[width=\linewidth]{figures/tikz/fig-module-kiosk.pdf}
 \caption{Module view chi tiết của kiosk-agent. Nền vàng: interface; nét liền: phụ thuộc; nét đứt: cài đặt.
 VerificationController và các controller khác dùng \texttt{IAttendanceStore}, không vẽ để sơ đồ gọn}
 \label{fig:module-kiosk}

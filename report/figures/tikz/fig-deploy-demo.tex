@@ -1,0 +1,27 @@
+% Sơ đồ deploy-demo (biên dịch riêng: pdflatex fig-deploy-demo.tex)
+\documentclass[12pt,border=4pt]{standalone}
+\input{tikz-preamble}
+\begin{document}
+\begin{tikzpicture}
+  \node[ext, minimum width=3cm] (browser) at (0,0) {Trình duyệt\\(điện thoại / máy tính)};
+  \node[comp, minimum width=3.2cm] (k1) at (4.6,0.9) {kiosk-1\\\scriptsize :8082, volume SQLite};
+  \node[comp, minimum width=3.2cm] (k2) at (4.6,-0.9) {kiosk-2\\\scriptsize :8083, volume SQLite};
+  \node[comp, minimum width=3.4cm] (id) at (9.4,2.4) {identity-service\\\scriptsize :8081 + employee-qr-web};
+  \node[queue, minimum width=3.4cm] (mq) at (9.4,-1.2) {rabbitmq 3.13\\\scriptsize :5672, :15672};
+  \node[comp, minimum width=3.2cm] (att) at (13.8,-1.2) {attendance-service\\\scriptsize :8084};
+  \node[store] (pg) at (13.8,2.4) {postgres 16\\\scriptsize :5432};
+  \node[design, minimum width=3cm] (lt) at (4.6,-2.9) {load-test\\\scriptsize profile tools};
+  \begin{scope}[on background layer]
+    \node[zone, fit=(k1)(k2)(id)(mq)(att)(pg)(lt), inner sep=8pt, label={[font=\scriptsize\bfseries]above:docker network tmc-attendance\_default}] {};
+  \end{scope}
+  \draw[arr] (browser.east) -- (k1.west);
+  \draw[arr] (browser.north) |- (id.west);
+  \draw[arr] (k1.east) -- (id.south west);
+  \draw[arr] (k2.east) -- (id.south);
+  \draw[arr] (k1.east) -- (mq.north west);
+  \draw[arr] (k2.east) -- (mq.west);
+  \draw[arr] (mq) -- (att); \draw[arr] (att) -- (pg); \draw[arr] (id) -- (pg);
+  \draw[darr] (lt.north) -- (k2.south);
+  \draw[darr] (lt.east) -| (id.south east);
+\end{tikzpicture}
+\end{document}

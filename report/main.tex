@@ -16,7 +16,7 @@
 \DeclareUnicodeCharacter{2016}{\ensuremath{\|}}
 \DeclareUnicodeCharacter{2026}{\ldots}
 \usepackage{amsmath,amssymb}
-\usepackage[left=3cm,right=2cm,top=2.5cm,bottom=2.5cm,headheight=28pt]{geometry}
+\usepackage[left=3cm,right=2cm,top=2.5cm,bottom=2.5cm,headheight=38pt]{geometry}
 \usepackage{graphicx}
 \usepackage{float}
 \usepackage{array}
@@ -29,14 +29,14 @@
 \usepackage{lastpage}
 \usepackage{caption}
 \usepackage{listings}
-\usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.multipart,fit,backgrounds,calc,babel}
-\usepackage{pgf-umlsd}
+% Sơ đồ TikZ được biên dịch sẵn thành PDF trong figures/tikz/ (xem figures/tikz/tikz-preamble.tex),
+% nên tài liệu chính không cần nạp TikZ: biên dịch nhanh, vừa giới hạn thời gian của Overleaf bản miễn phí.
 \PassOptionsToPackage{obeyspaces,spaces}{url}
 \usepackage[hidelinks]{hyperref}
 \usepackage{xurl}
 
 \setlength{\parskip}{4pt}
+\setlength{\tabcolsep}{5pt}
 \renewcommand{\arraystretch}{1.25}
 \setlist{itemsep=2pt,topsep=3pt}
 \captionsetup{font=small,labelfont=bf}
@@ -66,20 +66,6 @@
 \fancyfoot[R]{\footnotesize Trang \thepage/\pageref{LastPage}}
 \renewcommand{\headrulewidth}{0.4pt}
 \renewcommand{\footrulewidth}{0.4pt}
-
-% Kiểu TikZ dùng chung cho các sơ đồ.
-\tikzset{
-  comp/.style={draw, rounded corners=2pt, fill=blue!6, align=center, font=\footnotesize, minimum height=9mm, inner sep=3pt},
-  ext/.style={draw, rounded corners=2pt, fill=gray!15, align=center, font=\footnotesize, minimum height=9mm, inner sep=3pt},
-  store/.style={draw, cylinder, shape border rotate=90, aspect=0.15, fill=orange!10, align=center, font=\footnotesize, minimum height=10mm, inner sep=2pt},
-  queue/.style={draw, fill=green!8, align=center, font=\footnotesize, minimum height=8mm, inner sep=3pt},
-  design/.style={draw, dashed, rounded corners=2pt, fill=white, align=center, font=\footnotesize, minimum height=9mm, inner sep=3pt},
-  iface/.style={draw, rounded corners=1pt, fill=yellow!12, align=center, font=\scriptsize\ttfamily, inner sep=2pt},
-  zone/.style={draw, rounded corners=4pt, dashed, inner sep=6pt, fill=black!2},
-  arr/.style={-{Stealth[length=2mm]}, thick},
-  darr/.style={-{Stealth[length=2mm]}, thick, dashed},
-  lbl/.style={font=\scriptsize, fill=white, inner sep=1pt, align=center}
-}
 
 \begin{document}
 

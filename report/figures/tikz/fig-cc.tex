@@ -1,0 +1,40 @@
+% Sơ đồ cc (biên dịch riêng: pdflatex fig-cc.tex)
+\documentclass[12pt,border=4pt]{standalone}
+\input{tikz-preamble}
+\begin{document}
+\begin{tikzpicture}
+  % Điện thoại
+  \node[comp, fill=purple!8, minimum width=3cm] (phone) at (-1,0) {Điện thoại\\employee-qr-web\\\scriptsize khóa riêng không xuất được};
+  % LAN nhà máy
+  \node[ext, minimum width=2.4cm] (ts) at (5.4,2.4) {Turnstile};
+  \node[comp, minimum width=3.4cm] (kiosk) at (5.4,0) {\textbf{Kiosk Agent}\\\scriptsize SignedQrValidator\\\scriptsize AccessService, SyncWorker\\\scriptsize Recovery};
+  \node[store] (sqlite) at (6.6,-2.6) {SQLite\\\scriptsize sự kiện, khóa, nonce};
+  \node[design] (edge) at (3.8,-2.6) {Site Edge Node\\\scriptsize ADR-09, thiết kế};
+  % Trung tâm
+  \node[comp, minimum width=3cm] (id) at (13,2.4) {\textbf{Identity Service}\\\scriptsize tài khoản, thiết bị};
+  \node[queue, minimum width=3cm] (mq) at (13,-0.6) {RabbitMQ\\\scriptsize quorum queue + DLQ};
+  \node[design, minimum width=3cm] (rep) at (17,2.4) {Reporting Service\\\scriptsize thiết kế M1};
+  \node[comp, minimum width=3cm] (att) at (17,-0.6) {\textbf{Attendance Service}\\\scriptsize idempotent, gắn cờ};
+  \node[store] (pg) at (17,-3) {PostgreSQL\\\scriptsize schema identity, attendance};
+  \node[iface] (lib) at (13,-2.6) {audit-lib: RBAC + audit\\(dùng trong cả 3 service)};
+  \node[ext, fill=gray!30] (pay) at (17,4.6) {HR/Payroll};
+
+  \begin{scope}[on background layer]
+    \node[zone, fit=(ts)(kiosk)(sqlite)(edge), inner sep=8pt, label={[font=\scriptsize\bfseries]above:LAN nhà máy (chạy được khi mất WAN)}] {};
+    \node[zone, fit=(id)(mq)(att)(pg)(rep)(lib), inner sep=8pt, label={[font=\scriptsize\bfseries]above:Trung tâm}] {};
+  \end{scope}
+
+  \draw[arr] (phone) -- node[lbl, below=1mm]{QR trên màn hình\\(quang học, offline)} (kiosk);
+  \draw[darr] (phone.north) -- ++(0,3.8) -| node[lbl, pos=0.25, above]{HTTPS, chỉ một lần: đăng nhập, đăng ký thiết bị} (id.north);
+  \draw[arr] (kiosk) -- node[lbl, left=1mm]{LAN: open, getStatus} (ts);
+  \draw[arr] (kiosk.south -| sqlite) -- node[lbl, right=1mm]{ghi trước} (sqlite.north);
+  \draw[darr] (edge.north) -- (kiosk.south -| edge);
+  \draw[arr] (kiosk.east) -- node[lbl, sloped, above, pos=0.33]{HTTPS mỗi 30 giây: khóa thiết bị} (id.west);
+  \draw[arr] (kiosk.east) -- node[lbl, sloped, below, pos=0.33]{AMQP + publisher confirm} (mq.west);
+  \draw[arr] (mq) -- (att);
+  \draw[arr] (att) -- (pg);
+  \draw[arr] (id.east) -- ++(0.7,0) |- (pg.west);
+  \draw[darr] (rep) -- node[lbl, right]{API tra cứu} (att);
+  \draw[darr] (rep) -- node[lbl, right]{xuất tháng} (pay);
+\end{tikzpicture}
+\end{document}

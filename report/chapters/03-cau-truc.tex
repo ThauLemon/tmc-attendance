@@ -126,42 +126,8 @@ Admin \& Audit & RBAC, ghi audit chỉ INSERT, tra cứu audit. & Cài đặt d�
 
 \begin{figure}[H]
 \centering
-\resizebox{\linewidth}{!}{%
-\begin{tikzpicture}
-  % Điện thoại
-  \node[comp, fill=purple!8, minimum width=3cm] (phone) at (-1,0) {Điện thoại\\employee-qr-web\\\scriptsize khóa riêng không xuất được};
-  % LAN nhà máy
-  \node[ext, minimum width=2.4cm] (ts) at (5.4,2.4) {Turnstile};
-  \node[comp, minimum width=3.4cm] (kiosk) at (5.4,0) {\textbf{Kiosk Agent}\\\scriptsize SignedQrValidator\\\scriptsize AccessService, SyncWorker\\\scriptsize Recovery};
-  \node[store] (sqlite) at (6.6,-2.6) {SQLite\\\scriptsize sự kiện, khóa, nonce};
-  \node[design] (edge) at (3.8,-2.6) {Site Edge Node\\\scriptsize ADR-09, thiết kế};
-  % Trung tâm
-  \node[comp, minimum width=3cm] (id) at (13,2.4) {\textbf{Identity Service}\\\scriptsize tài khoản, thiết bị};
-  \node[queue, minimum width=3cm] (mq) at (13,-0.6) {RabbitMQ\\\scriptsize quorum queue + DLQ};
-  \node[design, minimum width=3cm] (rep) at (17,2.4) {Reporting Service\\\scriptsize thiết kế M1};
-  \node[comp, minimum width=3cm] (att) at (17,-0.6) {\textbf{Attendance Service}\\\scriptsize idempotent, gắn cờ};
-  \node[store] (pg) at (17,-3) {PostgreSQL\\\scriptsize schema identity, attendance};
-  \node[iface] (lib) at (13,-2.6) {audit-lib: RBAC + audit\\(dùng trong cả 3 service)};
-  \node[ext, fill=gray!30] (pay) at (17,4.6) {HR/Payroll};
-
-  \begin{scope}[on background layer]
-    \node[zone, fit=(ts)(kiosk)(sqlite)(edge), inner sep=8pt, label={[font=\scriptsize\bfseries]above:LAN nhà máy (chạy được khi mất WAN)}] {};
-    \node[zone, fit=(id)(mq)(att)(pg)(rep)(lib), inner sep=8pt, label={[font=\scriptsize\bfseries]above:Trung tâm}] {};
-  \end{scope}
-
-  \draw[arr] (phone) -- node[lbl, below=1mm]{QR trên màn hình\\(quang học, offline)} (kiosk);
-  \draw[darr] (phone.north) -- ++(0,3.8) -| node[lbl, pos=0.25, above]{HTTPS, chỉ một lần: đăng nhập, đăng ký thiết bị} (id.north);
-  \draw[arr] (kiosk) -- node[lbl, left=1mm]{LAN: open, getStatus} (ts);
-  \draw[arr] (kiosk.south -| sqlite) -- node[lbl, right=1mm]{ghi trước} (sqlite.north);
-  \draw[darr] (edge.north) -- (kiosk.south -| edge);
-  \draw[arr] (kiosk.east) -- node[lbl, sloped, above, pos=0.33]{HTTPS mỗi 30 giây: khóa thiết bị} (id.west);
-  \draw[arr] (kiosk.east) -- node[lbl, sloped, below, pos=0.33]{AMQP + publisher confirm} (mq.west);
-  \draw[arr] (mq) -- (att);
-  \draw[arr] (att) -- (pg);
-  \draw[arr] (id.east) -- ++(0.7,0) |- (pg.west);
-  \draw[darr] (rep) -- node[lbl, right]{API tra cứu} (att);
-  \draw[darr] (rep) -- node[lbl, right]{xuất tháng} (pay);
-\end{tikzpicture}}
+% Nguồn: figures/tikz/fig-cc.tex
+\includegraphics[width=\linewidth]{figures/tikz/fig-cc.pdf}
 \caption{Kiến trúc logic M2 (Component-and-Connector view). Nét đứt: chỉ thiết kế hoặc kết nối một lần.}
 \label{fig:cc}
 \end{figure}
@@ -177,92 +143,24 @@ Bước 1–3 diễn ra trong LAN nhà máy (thậm chí bước 1 trên chính 
 
 \begin{figure}[H]
 \centering
-\resizebox{0.95\linewidth}{!}{%
-\begin{sequencediagram}
-\newthread{nv}{Nhân viên}
-\newinst[2.2]{web}{employee-qr-web}
-\newinst[3.2]{ids}{Identity Service}
-\newinst[3.2]{k}{Kiosk Agent}
-\begin{call}{nv}{mã NV + PIN}{web}{}
-  \begin{call}{web}{POST /api/auth/login}{ids}{access token}
-  \end{call}
-  \begin{callself}{web}{tạo cặp khóa P-256}{}
-  \end{callself}
-  \begin{call}{web}{POST /api/devices: khóa công khai}{ids}{deviceId}
-    \begin{callself}{ids}{thu hồi máy cũ, audit}{}
-    \end{callself}
-  \end{call}
-\end{call}
-\begin{call}{k}{GET /api/device-keys mỗi 30 giây}{ids}{khóa ACTIVE}
-\end{call}
-\begin{sdblock}{Mỗi 15 giây, không cần mạng}{}
-  \begin{callself}{web}{ký v1.deviceId.ts.nonce}{QR mới}
-  \end{callself}
-\end{sdblock}
-\end{sequencediagram}}
+% Nguồn: figures/tikz/fig-seq-dangky.tex
+\includegraphics[width=0.95\linewidth]{figures/tikz/fig-seq-dangky.pdf}
 \caption{Sequence: đăng ký thiết bị và sinh QR offline (thay Hình 7 của M1)}
 \label{fig:seq-dangky}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\resizebox{0.95\linewidth}{!}{%
-\begin{sequencediagram}
-\newthread{k}{Kiosk Agent}
-\newinst[2.6]{db}{SQLite}
-\newinst[2.2]{t}{Turnstile}
-\newinst[2.4]{mq}{RabbitMQ}
-\newinst[2.4]{a}{Attendance}
-\begin{callself}{k}{kiểm QR: 4 luật}{hợp lệ}
-\end{callself}
-\begin{call}{k}{INSERT PENDING}{db}{}
-\end{call}
-\begin{call}{k}{open(transactionId)}{t}{OPENED}
-\end{call}
-\begin{call}{k}{UPDATE CONFIRMED}{db}{}
-\end{call}
-\begin{sdblock}{WAN mất}{backoff 2 → 60 giây}
-  \mess{k}{publish: thất bại, chưa đánh dấu}{mq}
-\end{sdblock}
-\begin{sdblock}{WAN có lại}{}
-  \begin{call}{k}{publish + chờ confirm}{mq}{ack}
-  \end{call}
-  \begin{call}{k}{đánh dấu synced}{db}{}
-  \end{call}
-  \mess{mq}{AttendanceEvent}{a}
-  \begin{callself}{a}{lưu idempotent, gắn cờ}{}
-  \end{callself}
-\end{sdblock}
-\end{sequencediagram}}
+% Nguồn: figures/tikz/fig-seq-wan.tex
+\includegraphics[width=0.95\linewidth]{figures/tikz/fig-seq-wan.pdf}
 \caption{Sequence: quét QR khi mất WAN và store-and-forward (cập nhật Hình 8 của M1)}
 \label{fig:seq-wan}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\resizebox{0.95\linewidth}{!}{%
-\begin{sequencediagram}
-\newthread{k}{Kiosk Agent}
-\newinst[2.6]{t}{Turnstile}
-\newinst[2.4]{r}{Recovery}
-\newinst[2.4]{g}{Bảo vệ}
-\newinst[2.8]{a}{Attendance}
-\begin{call}{k}{open(tx)}{t}{TIMEOUT}
-\end{call}
-\begin{callself}{k}{PENDING\_VERIFICATION}{}
-\end{callself}
-\begin{sdblock}{Mỗi 5 giây}{}
-  \begin{call}{r}{getStatus(tx)}{t}{TIMEOUT (chưa rõ)}
-  \end{call}
-\end{sdblock}
-\begin{call}{g}{resolve: CONFIRMED}{k}{}
-  \begin{callself}{k}{RBAC, audit, cập nhật}{}
-  \end{callself}
-\end{call}
-\mess{k}{gửi lại bản ghi}{a}
-\begin{callself}{a}{chuyển sang CONFIRMED}{}
-\end{callself}
-\end{sequencediagram}}
+% Nguồn: figures/tikz/fig-seq-adr10.tex
+\includegraphics[width=0.95\linewidth]{figures/tikz/fig-seq-adr10.pdf}
 \caption{Sequence: turnstile timeout và đối soát (ADR-10, UC-17)}
 \label{fig:seq-adr10}
 \end{figure}
@@ -324,30 +222,9 @@ Môi trường demo dùng docker-compose với 2 kiosk (Hình~\ref{fig:deploy-de
 
 \begin{figure}[H]
 \centering
-\resizebox{\linewidth}{!}{%
-\begin{tikzpicture}
-  \node[ext, minimum width=3cm] (browser) at (0,0) {Trình duyệt\\(điện thoại / máy tính)};
-  \node[comp, minimum width=3.2cm] (k1) at (4.6,0.9) {kiosk-1\\\scriptsize :8082, volume SQLite};
-  \node[comp, minimum width=3.2cm] (k2) at (4.6,-0.9) {kiosk-2\\\scriptsize :8083, volume SQLite};
-  \node[comp, minimum width=3.4cm] (id) at (9.4,2.4) {identity-service\\\scriptsize :8081 + employee-qr-web};
-  \node[queue, minimum width=3.4cm] (mq) at (9.4,-1.2) {rabbitmq 3.13\\\scriptsize :5672, :15672};
-  \node[comp, minimum width=3.2cm] (att) at (13.8,-1.2) {attendance-service\\\scriptsize :8084};
-  \node[store] (pg) at (13.8,2.4) {postgres 16\\\scriptsize :5432};
-  \node[design, minimum width=3cm] (lt) at (4.6,-2.9) {load-test\\\scriptsize profile tools};
-  \begin{scope}[on background layer]
-    \node[zone, fit=(k1)(k2)(id)(mq)(att)(pg)(lt), inner sep=8pt, label={[font=\scriptsize\bfseries]above:docker network tmc-attendance\_default}] {};
-  \end{scope}
-  \draw[arr] (browser.east) -- (k1.west);
-  \draw[arr] (browser.north) |- (id.west);
-  \draw[arr] (k1.east) -- (id.south west);
-  \draw[arr] (k2.east) -- (id.south);
-  \draw[arr] (k1.east) -- (mq.north west);
-  \draw[arr] (k2.east) -- (mq.west);
-  \draw[arr] (mq) -- (att); \draw[arr] (att) -- (pg); \draw[arr] (id) -- (pg);
-  \draw[darr] (lt.north) -- (k2.south);
-  \draw[darr] (lt.east) -| (id.south east);
-\end{tikzpicture}}
-\caption{Triển khai môi trường demo bằng docker-compose (\texttt{infra/docker-compose.yml})}
+% Nguồn: figures/tikz/fig-deploy-demo.tex
+\includegraphics[width=\linewidth]{figures/tikz/fig-deploy-demo.pdf}
+\caption[Triển khai môi trường demo bằng docker-compose]{Triển khai môi trường demo bằng docker-compose (\texttt{infra/docker-compose.yml})}
 \label{fig:deploy-demo}
 \end{figure}
 
