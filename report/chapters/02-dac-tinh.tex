@@ -1,0 +1,66 @@
+\section{Đặc tính kiến trúc (Architecture Characteristics)}
+\label{sec:dactinh}
+
+Dựa trên yêu cầu ở Mục 1 và theo cách tiếp cận của Richards \& Ford~\cite{richards}, nhóm xác định các đặc tính quyết định sự thành công của hệ thống.
+So với M1, thứ tự ưu tiên giữ nguyên, nhưng \textbf{trọng số Security được nâng} sau khi phân tích Issue 2 (lộ QR):
+một QR bị sao chép dùng được thì toàn bộ dữ liệu chấm công mất giá trị, nên bảo mật QR là điều kiện để Reliability có ý nghĩa.
+
+\subsection{Đặc tính cốt lõi}
+
+\begin{table}[H]
+\centering
+\caption{Các đặc tính kiến trúc cốt lõi}
+\label{tab:dactinh}
+\begin{tabular}{L{3.3cm}L{2.5cm}L{2.6cm}L{5.4cm}}
+\toprule
+\textbf{Đặc tính} & \textbf{Ưu tiên} & \textbf{Xuất phát từ} & \textbf{Chỉ số đo}\\ \midrule
+Reliability (toàn vẹn dữ liệu) & 1 & NFR-02 & Số bản ghi mất = 0; không có bản ghi trùng.\\
+Performance (độ trễ) & 2 & NFR-01 & p95 thời gian phản hồi kiosk ≤ 2 giây.\\
+Availability (tại cổng) & 3 & NFR-05, Issue 1 & Cổng vẫn xử lý khi mất WAN và khi điện thoại mất mạng.\\
+Security / Privacy & 4 (trọng số ×3, M1: ×2) & NFR-03, NFR-04, Issue 2 & QR sao chép không dùng được; 100\% thao tác nhạy cảm có audit.\\
+Interoperability & 5 & NFR-06 & Dữ liệu tháng có trên HR/Payroll trước 12:00 ngày 1.\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Đặc tính hỗ trợ và ngầm định}
+
+\begin{itemize}
+  \item \textbf{Maintainability, simplicity:} đội vận hành nhỏ, số service ít; mọi thành phần mới phải đặt sau interface sẵn có.
+  \item \textbf{Testability:} bổ sung ở M2. Logic nghiệp vụ phải kiểm thử được mà không cần RabbitMQ, PostgreSQL hay thiết bị thật.
+  \item \textbf{Scalability:} mức thấp; chỉ cần mở rộng khi thêm nhà máy hoặc cổng.
+  \item \textbf{Elasticity:} không cần, vì tải ổn định và dự đoán được theo ca.
+\end{itemize}
+
+\subsection{Đánh đổi (trade-off)}
+
+\begin{itemize}
+  \item \textbf{Bảo mật QR và độ trễ:} mỗi lượt quét chỉ thêm một phép tra bảng trong bộ nhớ và một phép verify ECDSA (dưới 1 ms),
+        nên bảo mật cao hơn không làm mất NFR-01.
+  \item \textbf{Sẵn sàng và nhất quán:} khi mất WAN, kiosk vẫn cho qua bằng dữ liệu đệm. Hai kiosk không biết nonce của nhau,
+        nên cùng một QR có thể qua ở hai kiosk; trường hợp này chỉ bị \emph{phát hiện} khi đồng bộ (ADR-09).
+  \item \textbf{Thu hồi thiết bị và sẵn sàng:} kiosk mất đồng bộ càng lâu thì thiết bị vừa bị thu hồi càng lâu mới hết hiệu lực trên kiosk đó.
+        Nhóm chốt giới hạn 24 giờ: quá mức này kiosk ngừng tự mở cổng.
+\end{itemize}
+
+\subsection{Fitness function}
+
+Mỗi đặc tính được gắn một phép đo chạy được, để kiến trúc không chỉ đúng trên giấy~\cite{richards}.
+
+\begin{longtable}{L{3cm}L{6.2cm}L{3cm}L{2.3cm}}
+\caption{Fitness function cho các đặc tính kiến trúc}\label{tab:fitness}\\
+\toprule
+\textbf{Đặc tính} & \textbf{Fitness function} & \textbf{Cài đặt} & \textbf{Khi chạy}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Đặc tính} & \textbf{Fitness function} & \textbf{Cài đặt} & \textbf{Khi chạy}\\ \midrule
+\endhead
+Performance & p95 thời gian \code{/api/scan} ≤ 2000 ms với 800 lượt, 40 luồng; chỉ tính lượt CONFIRMED & \code{load-test} & Trước mỗi lần nộp, sau thay đổi kiosk\\
+Reliability & Cắt WAN, quét N lượt, nối lại: số bản ghi trung tâm tăng đúng N & \code{infra/chaos.ps1} + \code{/api/attendance/count} & Kịch bản demo\\
+Reliability & Bản ghi đổi trạng thái sau khi đã đồng bộ phải được gửi lại; gửi lặp không tạo bản ghi mới & \code{SqliteAttendanceStoreTest}, \code{AttendanceEventListenerTest} & CI mỗi PR\\
+Availability & Kiosk mở cổng khi RabbitMQ không chạy; sync worker backoff và không chặn luồng quét & Load test khi tắt RabbitMQ & Kịch bản demo\\
+Security & Token hết hạn, dùng lại, sai chữ ký, thiết bị lạ đều bị từ chối & \code{SignedQrValidatorTest} (9 test) & CI mỗi PR\\
+Security & API có dữ liệu cá nhân trả 401/403 khi thiếu quyền và luôn ghi audit & \code{RbacInterceptorTest} & CI mỗi PR\\
+Maintainability & Không service nào phụ thuộc mã nguồn của service khác; chỉ phụ thuộc \code{contracts} và \code{audit-lib} & Cấu trúc Maven multi-module (build lỗi nếu vi phạm) & CI mỗi PR\\
+\bottomrule
+\end{longtable}

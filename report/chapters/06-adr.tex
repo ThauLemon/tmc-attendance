@@ -1,0 +1,114 @@
+\section{Quyết định kiến trúc (Architecture Decisions)}
+\label{sec:adr}
+
+\subsection{Danh mục quyết định kiến trúc}
+
+Mỗi quyết định được ghi bằng một ADR gồm bối cảnh, quyết định, phương án thay thế và hệ quả~\cite{richards}.
+M2 giữ ADR-01 đến ADR-07 của M1 và thêm ba ADR. ADR mới thay thế hoặc bổ sung ADR cũ là cách làm chuẩn:
+ADR cũ không bị xóa mà được đánh dấu phần nào đã bị thay. Bản đầy đủ của từng ADR nằm trong thư mục \code{docs/adr/} của repo.
+
+\begin{longtable}{L{1.6cm}L{6cm}L{3.3cm}L{3.6cm}}
+\caption{Danh mục ADR và trạng thái ở M2}\label{tab:adr}\\
+\toprule
+\textbf{Mã} & \textbf{Quyết định} & \textbf{Quan hệ} & \textbf{Trạng thái M2}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Mã} & \textbf{Quyết định} & \textbf{Quan hệ} & \textbf{Trạng thái M2}\\ \midrule
+\endhead
+ADR-01 & Service-based kết hợp xử lý tại kiosk & & Giữ nguyên, đã cài 3 service\\
+ADR-02 & Xác thực QR và quyết định truy cập tại kiosk & Bổ sung bởi ADR-09 & Đã cài\\
+ADR-03 & QR động có chữ ký số và thời hạn ngắn & \textbf{Bị thay một phần bởi ADR-08} & Phần ``trung tâm cấp QR'' không còn dùng\\
+ADR-04 & Lưu bền tại kiosk, đồng bộ bất đồng bộ có chống trùng & Bổ sung bởi ADR-09, ADR-10 & Đã cài\\
+ADR-05 & Tích hợp bên ngoài qua adapter & Bổ sung bởi ADR-10 & Turnstile: simulator; HR/Payroll: thiết kế\\
+ADR-06 & Xuất HR/Payroll theo lịch, có thử lại, đối soát & & Thiết kế\\
+ADR-07 & RBAC, phạm vi dữ liệu, audit log & & Đã cài mức tối thiểu (\code{audit-lib})\\
+\textbf{ADR-08} & QR gắn thiết bị, sinh offline, chu kỳ 15 giây; kiosk giữ danh sách khóa thiết bị & Thay một phần ADR-03 & Đã cài\\
+\textbf{ADR-09} & Site Edge Node mỗi nhà máy & Bổ sung ADR-02, ADR-04 & Chỉ thiết kế\\
+\textbf{ADR-10} & Xử lý kết quả turnstile chưa xác định & Bổ sung ADR-04, ADR-05 & Đã cài\\
+\bottomrule
+\end{longtable}
+
+\subsection{Tóm tắt ADR-01 đến ADR-07 (M1)}
+
+\begin{description}[style=nextline, leftmargin=1.2cm]
+  \item[ADR-01: Service-based kết hợp xử lý tại kiosk.] Identity, Attendance, Reporting, Admin \& Audit tại trung tâm; Kiosk Agent ở từng cổng;
+        dùng chung cụm CSDL nhưng mỗi service sở hữu schema riêng; giao dịch từ kiosk đi qua hàng đợi.
+        \emph{M2:} Admin \& Audit được cài dạng thư viện \code{audit-lib}; Reporting chưa cài.
+  \item[ADR-02: Xác thực QR tại kiosk.] Kiosk tự quyết định mở cổng bằng dữ liệu cục bộ, không chờ trung tâm.
+        \emph{M2:} dữ liệu cục bộ là danh sách khóa thiết bị (ADR-08); thêm giới hạn 24 giờ không đồng bộ.
+  \item[ADR-03: QR động có chữ ký, thời hạn ngắn.] Trung tâm ký QR sống 30 giây. \emph{M2:} hệ quả của chính ADR này
+        (``xác thực offline không đồng nghĩa với cấp QR offline'') là lý do có ADR-08. Phần còn giữ: QR không chứa dữ liệu cá nhân,
+        bỏ ảnh QR cố định trong email, kiosk lưu dấu QR đã dùng.
+  \item[ADR-04: Store-and-forward có chống trùng.] Ghi bền trước khi mở cổng; chỉ dọn dữ liệu khi broker xác nhận; khử trùng theo \code{transaction_id}.
+        \emph{M2:} cài đầy đủ, thêm backoff và metric số bản ghi tồn.
+  \item[ADR-05: Tích hợp qua adapter.] Logic nghiệp vụ không gọi trực tiếp API turnstile hay HR/Payroll.
+        \emph{M2:} \code{IGateController} có thêm \code{getStatus} để đối soát.
+  \item[ADR-06: Xuất HR/Payroll theo lịch.] Chạy 00:30 ngày 1, thử lại, Pending Verification khi mất phản hồi. \emph{M2:} chỉ thiết kế.
+  \item[ADR-07: RBAC và audit.] Kiểm quyền phía máy chủ; audit chỉ ghi thêm. \emph{M2:} \code{@RequiresPermission} + \code{RbacInterceptor} ở cả ba service;
+        mọi lượt bị từ chối quyền cũng được ghi.
+\end{description}
+
+\subsection{ADR-08: QR gắn thiết bị, sinh offline, chu kỳ 15 giây}
+
+\textbf{Bối cảnh.} ADR-03 để lại hai lỗ hổng: điện thoại mất 4G thì không có QR mới (Issue 1); QR chỉ là chuỗi do server ký,
+ai chụp được trong 30 giây thì dùng được (Issue 2).
+
+\textbf{Quyết định.}
+\begin{enumerate}
+  \item Đăng ký thiết bị một lần: trình duyệt tạo cặp khóa ECDSA P-256 với khóa riêng \code{extractable: false}, gửi khóa công khai SPKI lên Identity.
+        Mỗi nhân viên chỉ một thiết bị ACTIVE.
+  \item Mỗi 15 giây điện thoại tự ký token \code{v1.<deviceId>.<issuedAt>.<nonce>.<chữ ký>}, không cần mạng.
+        Chữ ký dạng P1363 (r‖s, 64 byte); kiosk verify bằng \code{SHA256withECDSAinP1363Format} trên đúng chuỗi byte đã ký.
+  \item Kiosk tải danh sách khóa ACTIVE mỗi 30 giây, lưu xuống SQLite. Lượt quét chỉ tra bảng và verify, không gọi mạng.
+  \item Chuỗi luật tại kiosk: hạn dùng → chữ ký → anti-passback → nonce. Kiosk ngừng tự mở cổng khi danh sách khóa cũ hơn 24 giờ.
+  \item Email chỉ chứa link tới trang employee-qr-web, không chứa ảnh QR.
+\end{enumerate}
+
+\textbf{Phương án đã cân nhắc.} Giữ ADR-03 (không giải Issue 1); TOTP với bí mật chung HMAC (lộ một kiosk là lộ mọi nhân viên);
+nhét chứng chỉ do trung tâm ký vào QR (QR dài gấp đôi, verify hai chữ ký); NFC/BLE (cần phần cứng mới).
+
+\textbf{Hệ quả.} Một cơ chế giải cả hai Issue; máy chủ không còn khóa riêng nào để lộ. Đổi lại: WebCrypto chỉ chạy trên HTTPS hoặc localhost;
+cho mượn cả điện thoại thì kỹ thuật không chặn được; thiết bị bị thu hồi chỉ hết hiệu lực trên kiosk sau lần đồng bộ kế tiếp.
+
+\subsection{ADR-09: Site Edge Node cho mỗi nhà máy (chỉ thiết kế)}
+
+\textbf{Bối cảnh.} Khi mất WAN, các kiosk không biết về nhau: cùng nonce qua được ở hai kiosk; anti-passback chỉ đúng trong phạm vi một kiosk.
+
+\textbf{Quyết định.} Mỗi nhà máy có một Site Edge Node trong VLAN kiosk, giữ danh sách khóa, nonce đã dùng và trạng thái IN/OUT chung.
+Kiosk hỏi node qua LAN với timeout ≤ 300 ms. \textbf{Node sập thì kiosk quay về chế độ cục bộ}; QR dùng lặp vẫn bị phát hiện khi đồng bộ.
+
+\textbf{Vì sao M2 chỉ thiết kế.} Thêm một ứng dụng và một luồng đồng bộ trong 12 ngày là rủi ro lớn. Nhóm chọn ``chấp nhận rủi ro rồi phát hiện khi đồng bộ''
+(đã cài cờ \code{DUPLICATE_QR_NONCE}) và để sẵn ba interface \code{IDeviceKeySource}, \code{INonceRegistry}, \code{IPresenceTracker}:
+gắn node sau này chỉ là đổi cài đặt.
+
+\textbf{Hệ quả.} Thêm một thành phần cần vận hành mỗi nhà máy; đổi lại chặn được QR dùng lặp ngay tại cổng.
+
+\subsection{ADR-10: Xử lý kết quả turnstile chưa xác định}
+
+\textbf{Bối cảnh.} Có hai trường hợp không biết cổng đã mở chưa: turnstile timeout, và kiosk sập giữa giao dịch. M1 chỉ gắn PENDING\_VERIFICATION.
+
+\textbf{Quyết định.}
+\begin{enumerate}
+  \item Turnstile phải idempotent theo \code{transactionId} và có \code{getStatus(transactionId)}.
+  \item Đối soát tự động: lúc khởi động xét mọi bản ghi PENDING; định kỳ 5 giây xét PENDING cũ hơn 30 giây và mọi PENDING\_VERIFICATION.
+  \item Đối soát thủ công: bảo vệ (quyền \code{RESOLVE_GATE_VERIFICATION}) kết luận CONFIRMED hoặc FAILED; có audit.
+  \item Đổi trạng thái thì bản ghi được đánh dấu chưa đồng bộ lại; sync worker chỉ đánh dấu đã đồng bộ nếu trạng thái chưa đổi trong lúc gửi;
+        trung tâm chỉ cho chuyển một chiều PENDING\_VERIFICATION → CONFIRMED/FAILED.
+\end{enumerate}
+
+\textbf{Phương án đã cân nhắc.} Coi timeout là đã mở (có thể tính công cho người chưa vào); coi là chưa mở rồi mở lại (có thể mở hai lần);
+chặn kiosk tới khi turnstile trả lời (dồn hàng lúc đổi ca).
+
+\textbf{Hệ quả.} Không mất bản ghi, không tính công sai. Contracts có thêm hai phương thức \code{default}, nên cài đặt cũ vẫn chạy.
+
+\subsection{Quy tắc kiến trúc}
+
+Tám quy tắc của M1 giữ nguyên (ranh giới dữ liệu; xử lý tại cổng; lưu trước khi tác động; đồng bộ có xác nhận; tích hợp qua adapter;
+bảo vệ khóa và dữ liệu; kiểm soát quyền và lịch sử; kiểm soát xuất dữ liệu). M2 thêm:
+\begin{enumerate}[start=9]
+  \item \textbf{Không gọi mạng trong lượt quét:} mọi bước từ nhận token tới lệnh mở cổng chỉ dùng dữ liệu cục bộ và LAN tới turnstile.
+  \item \textbf{Khóa riêng không rời thiết bị:} không thành phần nào ngoài điện thoại được giữ khóa riêng dùng để ký QR.
+  \item \textbf{Trạng thái chỉ chuyển một chiều:} bản ghi đã có kết luận không bị ghi đè bởi message đến sau.
+  \item \textbf{Hợp đồng chung chỉ mở rộng, không phá:} đổi \code{contracts/} phải báo cả nhóm, ghi vào ADR, và ưu tiên phương thức \code{default}.
+  \item \textbf{Tên trong code trùng tên trong report:} component, interface và mã ADR trong mã nguồn phải trùng với báo cáo này.
+\end{enumerate}

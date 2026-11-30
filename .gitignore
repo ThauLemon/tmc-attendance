@@ -20,3 +20,6 @@ Thumbs.db
 
 # Log
 *.log
+
+# Thư mục biên dịch LaTeX
+report/build/

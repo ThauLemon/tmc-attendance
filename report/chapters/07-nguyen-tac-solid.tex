@@ -1,0 +1,158 @@
+\section{Nguyên tắc thiết kế và áp dụng SOLID}
+\label{sec:solid}
+
+\subsection{Định hướng thiết kế}
+
+Ở M1, các interface và lớp trong Mục 5 chỉ là \emph{đề xuất}. Ở M2 chúng đã thành mã nguồn: các interface M1 đề xuất
+(\code{IQrValidator}, \code{IGateController}, \code{IAttendanceStore}, \code{IAttendancePublisher}, \code{IAuditWriter}) được đưa nguyên vẹn vào module
+\code{contracts} và được chốt trước khi các thành viên code song song. Spring Boot đóng vai trò tiêm phụ thuộc, nên lớp nghiệp vụ không tự tạo
+kết nối SQLite, RabbitMQ hay HTTP. Mỗi mục dưới đây trỏ vào lớp và file có thật trong repo; đường dẫn rút gọn
+\code{kiosk/} là \code{kiosk-agent/src/main/java/com/tmc/attendance/kiosk/}.
+
+\subsection{SRP: Nguyên lý đơn trách nhiệm}
+
+\begin{longtable}{L{5.4cm}L{9.1cm}}
+\caption{Mỗi lớp một lý do để thay đổi}\label{tab:srp}\\
+\toprule
+\textbf{Lớp} & \textbf{Lý do duy nhất để thay đổi}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Lớp} & \textbf{Lý do duy nhất để thay đổi}\\ \midrule
+\endhead
+\code{kiosk/AccessService} & Thứ tự một lượt quét. Không biết QR được kiểm thế nào, lưu ở đâu, gửi đi ra sao\\
+\code{kiosk/AttendanceSyncWorker} & Cách đẩy bản ghi lên trung tâm và chính sách backoff\\
+\code{kiosk/PendingTransactionRecovery} & Quy tắc đối soát giao dịch chưa xác định\\
+\code{kiosk/qr/FreshnessRule}, \code{DeviceSignatureRule}, \code{AntiPassbackRule}, \code{NonceReplayRule} & Mỗi lớp một luật kiểm QR\\
+\code{kiosk/qr/DeviceKeySyncJob} và \code{SqliteDeviceKeyDirectory} & Một lớp lo lịch đồng bộ, một lớp lo lưu và tra khóa\\
+\code{audit/rbac/RbacInterceptor} & Kiểm quyền và ghi audit; controller không tự kiểm quyền\\
+\code{identity/account/PasswordHasher} & Thuật toán băm PIN/mật khẩu\\
+\bottomrule
+\end{longtable}
+
+\begin{lstlisting}[caption={AccessService chỉ điều phối, mọi chi tiết nằm sau interface (rút gọn)},label=lst:access]
+@Service
+public class AccessService {
+  private final IQrValidator validator;
+  private final IGateController gate;
+  private final IAttendanceStore store;
+
+  public ScanResult scan(String rawToken, Direction direction) {
+    ValidationResult v = validator.validate(rawToken, direction, clock.instant());
+    if (!v.valid()) return ScanResult.rejected(v.reason(), elapsed());
+    String tx = UUID.randomUUID().toString();
+    store.saveBeforeOpen(new AttendanceEvent(tx, v.employeeId(), ..., PENDING, v.nonce()));
+    GateResult result = gate.open(tx, direction);       // write-before-open
+    store.updateStatus(tx, switch (result) {
+      case OPENED -> CONFIRMED; case TIMEOUT -> PENDING_VERIFICATION; case FAULT -> FAILED; });
+    ...
+  }
+}
+\end{lstlisting}
+
+\subsection{OCP: Mở để mở rộng, đóng để sửa đổi}
+
+\textbf{Chuỗi luật QR.} \code{SignedQrValidator} nhận danh sách \code{QrValidationRule} do Spring tiêm theo \code{@Order}.
+Thêm luật mới (ví dụ chặn ngoài giờ ca) là thêm một lớp \code{@Component}, không sửa validator:
+
+\begin{lstlisting}[caption={kiosk/qr/QrValidationRule.java và vòng lặp trong SignedQrValidator},label=lst:ocp]
+public interface QrValidationRule {
+  Optional<String> check(QrScanContext context);   // empty = passed
+}
+
+@Component @Order(40)
+public class NonceReplayRule implements QrValidationRule { ... }
+
+// SignedQrValidator.validate(...)
+for (QrValidationRule rule : rules) {
+  Optional<String> rejection = rule.check(context);
+  if (rejection.isPresent()) return ValidationResult.reject(rejection.get());
+}
+\end{lstlisting}
+
+\textbf{Bảng quyền.} \code{audit/rbac/RbacPolicy} là nơi duy nhất ánh xạ vai trò → quyền. Controller chỉ khai báo quyền cần có:
+
+\begin{lstlisting}[caption={Controller khai báo quyền, không kiểm vai trò (DeviceController)},label=lst:rbac]
+@PostMapping("/{deviceId}/revoke")
+@RequiresPermission(Permission.REVOKE_DEVICE)
+public void revoke(@PathVariable String deviceId, ..., HttpServletRequest request) {
+  service.revoke(RbacInterceptor.principal(request).subject(), deviceId, reason);
+}
+\end{lstlisting}
+
+\textbf{Contracts mở rộng không phá cũ.} \code{IGateController.getStatus} và \code{IAttendanceStore.markSynced(AttendanceEvent)} là phương thức
+\code{default}, nên mọi cài đặt và test cũ vẫn biên dịch được.
+
+\subsection{LSP: Nguyên lý thay thế Liskov}
+
+\begin{itemize}
+  \item \code{kiosk/TurnstileSimulator} cài \code{IGateController} và giữ đúng hợp đồng mà adapter phần cứng thật cũng phải giữ:
+        \code{open} idempotent theo \code{transactionId} (gọi lại không mở cổng lần hai), \code{getStatus} trả \code{TIMEOUT} khi chưa biết.
+        \code{TurnstileSimulatorTest} kiểm đúng hai điều này.
+  \item \code{SignedQrValidator} thay \code{StubQrValidator} của skeleton (đã xóa) mà \code{AccessService} và test của nó không đổi một dòng:
+        cùng trả \code{ValidationResult}, không ném exception với token sai.
+  \item \code{SqliteAttendanceStore.markSynced(AttendanceEvent)} mạnh hơn bản mặc định (chỉ đánh dấu khi trạng thái chưa đổi) nhưng không yêu cầu gì thêm
+        từ bên gọi, nên vẫn thay thế được.
+\end{itemize}
+
+\begin{lstlisting}[caption={TurnstileSimulator giữ hợp đồng idempotent của IGateController},label=lst:lsp]
+public GateResult open(String transactionId, Direction direction) {
+  return transactionResults.computeIfAbsent(transactionId, id -> switch (mode) {
+    case OK -> GateResult.OPENED; case TIMEOUT -> GateResult.TIMEOUT; case FAULT -> GateResult.FAULT; });
+}
+public GateResult getStatus(String transactionId) {
+  return transactionResults.getOrDefault(transactionId, GateResult.TIMEOUT);
+}
+\end{lstlisting}
+
+\subsection{ISP: Nguyên lý phân tách giao diện}
+
+\begin{longtable}{L{4.3cm}L{5.3cm}L{4.9cm}}
+\caption{Các interface hẹp và lý do tách}\label{tab:isp}\\
+\toprule
+\textbf{Interface} & \textbf{Ai dùng} & \textbf{Tách vì}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Interface} & \textbf{Ai dùng} & \textbf{Tách vì}\\ \midrule
+\endhead
+\code{ITokenIssuer} / \code{ITokenVerifier} & Identity cấp token; attendance-service chỉ khai báo \code{ITokenVerifier} & Service chỉ kiểm token không cần quyền cấp\\
+\code{IAuditWriter} & Mọi service & Chỉ có \code{write}; đọc nhật ký là việc riêng của \code{AuditLogController}\\
+\code{IDeviceKeyDirectory} / \code{IDeviceKeySource} & Validator chỉ tra; job đồng bộ mới tải & Validator không được biết tới mạng\\
+\code{INonceRegistry}, \code{IPresenceTracker} & Mỗi luật một interface & Thay riêng từng phần bằng Site Edge Node\\
+\code{IAttendanceStore} / \code{IAttendancePublisher} & Luồng quét / sync worker & Mất WAN chỉ ảnh hưởng publisher\\
+\bottomrule
+\end{longtable}
+
+\subsection{DIP: Nguyên lý đảo ngược phụ thuộc}
+
+\begin{itemize}
+  \item \code{AccessService} chỉ phụ thuộc interface trong \code{contracts}. \code{AccessServiceTest} chạy bằng lambda giả, không cần Spring, SQLite hay RabbitMQ.
+  \item \code{identity/device/DeviceRegistrationService} phụ thuộc \code{IDeviceRepository} và \code{IAuditWriter}; test dùng repository trong bộ nhớ.
+  \item \code{RbacInterceptor} nhận \code{ITokenVerifier}, \code{RbacPolicy}, \code{IAuditWriter} qua constructor. Thay HMAC bằng OIDC chỉ là thêm một cài đặt.
+  \item Cài đặt cụ thể được chọn ở composition root: \code{IdentityConfig}, \code{KioskSecurityConfig}, \code{AttendanceSecurityConfig}.
+  \item ADR-09 tận dụng trực tiếp DIP: gắn Site Edge Node là đổi cài đặt của \code{IDeviceKeySource}, \code{INonceRegistry}, \code{IPresenceTracker}.
+\end{itemize}
+
+\begin{lstlisting}[caption={Composition root của attendance-service: chọn cài đặt, lớp nghiệp vụ chỉ thấy interface},label=lst:dip]
+@Bean ITokenVerifier tokenVerifier(@Value("${tmc.auth.secret}") String secret) {
+  return new HmacAccessTokenService(secret);
+}
+@Bean IAuditWriter auditWriter(JdbcTemplate jdbc) {
+  return new JdbcAuditWriter(jdbc, "attendance.audit_log");
+}
+@Bean RbacInterceptor rbacInterceptor(ITokenVerifier v, IAuditWriter audit, Clock clock) {
+  return new RbacInterceptor(v, RbacPolicy.defaultPolicy(), audit, clock);
+}
+\end{lstlisting}
+
+\subsection{Các nguyên tắc thiết kế bổ sung}
+
+Các nguyên tắc ở Mục 5.3 của M1 được giữ và nay có dấu vết trong code:
+\begin{itemize}
+  \item \textbf{Tách nghiệp vụ và hạ tầng:} quy tắc QR nằm trong \code{kiosk.qr}, lưu trữ nằm sau interface.
+  \item \textbf{Thiết kế có xét đến lỗi:} mọi thao tác có thể lỗi đều có trạng thái rõ ràng (PENDING, PENDING\_VERIFICATION); gửi lại dùng cùng
+        \code{transaction_id}; không áp chung một chính sách retry cho message dữ liệu và lệnh mở cổng.
+  \item \textbf{Bảo toàn dữ liệu gốc:} trạng thái chỉ chuyển một chiều; bản ghi gốc không bị ghi đè.
+  \item \textbf{Giảm dữ liệu và giới hạn quyền:} QR chỉ chứa \code{deviceId}; API có dữ liệu cá nhân đều cần quyền.
+  \item \textbf{Giữ thiết kế phù hợp quy mô:} không đặt interface cho lớp không có lý do thay thế (\code{PasswordHasher}, \code{DevicePublicKeys} là lớp cụ thể);
+        Admin \& Audit là thư viện thay vì một service riêng.
+\end{itemize}

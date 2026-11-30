@@ -1,0 +1,108 @@
+% Báo cáo BTL Kiến trúc phần mềm - M2. Biên dịch: pdflatex main.tex (chạy 2 lần) hoặc latexmk -pdf main.tex.
+% Trên Overleaf: chọn compiler pdfLaTeX.
+\documentclass[a4paper,12pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+% Ký hiệu Unicode dùng trong văn bản (pdfLaTeX không có sẵn trong bảng mã T5).
+\DeclareUnicodeCharacter{2264}{\ensuremath{\le}}
+\DeclareUnicodeCharacter{2265}{\ensuremath{\ge}}
+\DeclareUnicodeCharacter{2192}{\ensuremath{\rightarrow}}
+\DeclareUnicodeCharacter{2190}{\ensuremath{\leftarrow}}
+\DeclareUnicodeCharacter{2194}{\ensuremath{\leftrightarrow}}
+\DeclareUnicodeCharacter{00D7}{\ensuremath{\times}}
+\DeclareUnicodeCharacter{2248}{\ensuremath{\approx}}
+\DeclareUnicodeCharacter{2016}{\ensuremath{\|}}
+\DeclareUnicodeCharacter{2026}{\ldots}
+\usepackage{amsmath,amssymb}
+\usepackage[left=3cm,right=2cm,top=2.5cm,bottom=2.5cm,headheight=28pt]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.multipart,fit,backgrounds,calc,babel}
+\usepackage{pgf-umlsd}
+\PassOptionsToPackage{obeyspaces,spaces}{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+
+\setlength{\parskip}{4pt}
+\renewcommand{\arraystretch}{1.25}
+\setlist{itemsep=2pt,topsep=3pt}
+\captionsetup{font=small,labelfont=bf}
+
+% Ô nhóm phải tự điền trước khi nộp (in màu đỏ để không bỏ sót).
+\newcommand{\nhomdien}[1]{\textcolor{red}{\textbf{[Nhóm điền: #1]}}}
+% \code: chữ đơn cách, ngắt dòng được ở mọi ký tự (xurl), giữ khoảng trắng.
+\DeclareUrlCommand\code{\def\UrlFont{\ttfamily\small}}
+\newcommand{\repo}{\url{https://github.com/ThauLemon/tmc-attendance}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\definecolor{codebg}{RGB}{246,248,250}
+\lstset{
+  language=Java, basicstyle=\ttfamily\footnotesize, backgroundcolor=\color{codebg},
+  keywordstyle=\color{blue!70!black}\bfseries, commentstyle=\color{green!40!black},
+  stringstyle=\color{red!60!black}, frame=single, rulecolor=\color{black!20},
+  breaklines=true, columns=fullflexible, showstringspaces=false, tabsize=2,
+  xleftmargin=4pt, xrightmargin=4pt
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\begin{tabular}{@{}l@{}}\includegraphics[height=22pt]{figures/hcmut.png}\end{tabular}\hspace{6pt}%
+  \begin{tabular}{@{}l@{}}\footnotesize Trường Đại Học Bách khoa, TP Hồ Chí Minh\\
+  \footnotesize Khoa Khoa học và Kỹ thuật Máy tính\end{tabular}}
+\fancyfoot[L]{\footnotesize Báo cáo BTL M2 - Học kỳ 261}
+\fancyfoot[R]{\footnotesize Trang \thepage/\pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+% Kiểu TikZ dùng chung cho các sơ đồ.
+\tikzset{
+  comp/.style={draw, rounded corners=2pt, fill=blue!6, align=center, font=\footnotesize, minimum height=9mm, inner sep=3pt},
+  ext/.style={draw, rounded corners=2pt, fill=gray!15, align=center, font=\footnotesize, minimum height=9mm, inner sep=3pt},
+  store/.style={draw, cylinder, shape border rotate=90, aspect=0.15, fill=orange!10, align=center, font=\footnotesize, minimum height=10mm, inner sep=2pt},
+  queue/.style={draw, fill=green!8, align=center, font=\footnotesize, minimum height=8mm, inner sep=3pt},
+  design/.style={draw, dashed, rounded corners=2pt, fill=white, align=center, font=\footnotesize, minimum height=9mm, inner sep=3pt},
+  iface/.style={draw, rounded corners=1pt, fill=yellow!12, align=center, font=\scriptsize\ttfamily, inner sep=2pt},
+  zone/.style={draw, rounded corners=4pt, dashed, inner sep=6pt, fill=black!2},
+  arr/.style={-{Stealth[length=2mm]}, thick},
+  darr/.style={-{Stealth[length=2mm]}, thick, dashed},
+  lbl/.style={font=\scriptsize, fill=white, inner sep=1pt, align=center}
+}
+
+\begin{document}
+
+\input{chapters/00-bia}
+
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\listoffigures
+\listoftables
+\clearpage
+\pagenumbering{arabic}
+
+\input{chapters/01-gioi-thieu}
+\input{chapters/02-dac-tinh}
+\input{chapters/03-cau-truc}
+\input{chapters/04-issues}
+\input{chapters/05-views}
+\input{chapters/06-adr}
+\input{chapters/07-nguyen-tac-solid}
+\input{chapters/08-cai-dat}
+\input{chapters/09-kiem-thu}
+\input{chapters/10-reflection}
+\input{chapters/11-ket-luan}
+
+\end{document}

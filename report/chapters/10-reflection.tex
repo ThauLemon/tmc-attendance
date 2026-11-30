@@ -1,0 +1,47 @@
+\section{Reflection: SOLID đã giúp thiết kế TMC thế nào}
+\label{sec:reflection}
+
+\subsection{SOLID giúp gì}
+
+\textbf{Bảy người code song song nhờ contracts (DIP, ISP).} Nhóm chốt module \code{contracts} trước tiên. Kiosk Agent được viết với
+\code{StubQrValidator} trong lúc validator thật chưa có. Khi \code{SignedQrValidator} xong, nhóm chỉ xóa lớp stub;
+\code{AccessService} và test của nó không đổi một dòng. Load test cũng chuyển từ token giả sang token ký thật mà không phải sửa luồng gửi.
+
+\textbf{Test nhanh, không cần hạ tầng (DIP).} Phần lớn 53 unit test dùng cài đặt giả của interface (lambda, map trong bộ nhớ).
+Test validator dùng khóa EC thật nhưng không cần SQLite hay Spring và chạy dưới 0,1 giây. Nhờ vậy CI chạy cho mọi pull request.
+
+\textbf{Thêm luật mà không sửa lớp cũ (OCP).} Validator ban đầu dễ thành một hàm dài: parse, hạn dùng, chữ ký, nonce, anti-passback.
+Tách thành chuỗi \code{QrValidationRule} giúp mỗi luật được test riêng, và biến thứ tự luật thành một quyết định thiết kế rõ ràng:
+luật nonce chạy cuối để token bị anti-passback từ chối không ``đốt'' mất nonce. Có hẳn một test cho điều này.
+
+\textbf{LSP buộc nhóm viết rõ hợp đồng.} Để \code{TurnstileSimulator} thay được cho phần cứng thật, nhóm phải ghi rõ:
+\code{open} idempotent theo \code{transactionId}, \code{getStatus} trả \code{TIMEOUT} khi chưa biết. Chính hợp đồng này làm ADR-10 khả thi.
+
+\textbf{Đường mở cho Site Edge Node (ISP, DIP).} Vì nonce, trạng thái IN/OUT và nguồn khóa là ba interface riêng,
+ADR-09 chỉ là thay cài đặt, không phải viết lại kiosk. Nhóm dám để Site Edge Node ở mức thiết kế vì biết chỗ gắn đã có sẵn.
+
+\subsection{Khó khăn gặp phải}
+
+\begin{itemize}
+  \item \textbf{Đổi contracts giữa chừng.} ADR-10 cần thêm \code{getStatus} và cơ chế đồng bộ lại khi đổi trạng thái.
+        Nhóm dùng phương thức \code{default} để không phá cài đặt và test cũ, nhưng vẫn phải báo cả nhóm và ghi vào ADR.
+  \item \textbf{Lỗi nằm ở chỗ nối giữa hai phần.} Phần đối soát và phần đồng bộ đều đúng khi đứng riêng, nhưng bản ghi PENDING\_VERIFICATION đã đồng bộ
+        rồi được đối soát thành CONFIRMED thì không bao giờ lên trung tâm. Lỗi chỉ lộ ra khi tích hợp. Cách sửa vẫn theo SRP:
+        kho cục bộ tự đánh dấu ``chưa đồng bộ'' khi trạng thái đổi, trung tâm chỉ cho chuyển một chiều.
+  \item \textbf{Không lạm dụng interface.} Không phải lớp nào cũng cần interface. \code{PasswordHasher}, \code{DevicePublicKeys} là lớp cụ thể vì không có lý do thay thế;
+        interface chỉ đặt ở ranh giới có thật (lưu trữ, mạng, phần cứng). Admin \& Audit được làm thành thư viện thay vì một service riêng.
+  \item \textbf{Tích hợp muộn.} Walking skeleton trễ so với kế hoạch và các nhánh để lâu không merge, nên rủi ro lớn nhất mà kế hoạch đã dự đoán
+        (tích hợp muộn) thực sự xảy ra. Contracts chốt sớm là lý do việc ghép cuối cùng vẫn làm được.
+\end{itemize}
+
+\subsection{Hệ thống trở nên module hóa, dễ bảo trì và mở rộng ra sao}
+
+\begin{itemize}
+  \item \textbf{Module hóa:} mỗi service chỉ phụ thuộc \code{contracts} và \code{audit-lib}; Maven chặn phụ thuộc chéo khi build.
+  \item \textbf{Dễ bảo trì:} đổi thuật toán ký, đổi kho lưu, đổi broker đều giới hạn trong một lớp cài đặt.
+  \item \textbf{Dễ mở rộng:} thêm luật QR, thêm vai trò, thêm adapter turnstile của hãng khác, gắn Site Edge Node đều là \emph{thêm lớp},
+        không sửa luồng chính.
+\end{itemize}
+
+SOLID không làm code ngắn đi, nhưng làm cho việc thay thế và kiểm thử rẻ đi. Nhờ vậy nhóm thay được stub bằng cài đặt thật,
+thêm đối soát và chuẩn bị chỗ cho Site Edge Node mà không phải viết lại luồng chính.

@@ -1,0 +1,243 @@
+\section{Giới thiệu đề tài}
+
+\subsection{Giới thiệu về Công ty TMC}
+
+Công ty Cổ phần Sản xuất TMC (TMC Manufacturing Joint Stock Company) hoạt động trong lĩnh vực sản xuất, có hai nhà máy:
+Bình Dương khoảng 800 nhân viên và Long An khoảng 600 nhân viên, tổng cộng khoảng 1.400 nhân viên làm việc theo ca.
+Công ty cần một hệ thống thống nhất để kiểm soát việc nhân viên ra vào nơi làm việc và tạo báo cáo chấm công hằng tháng.
+TMC đã có sẵn hệ thống HR/Payroll và hệ thống điều khiển cửa xoay (turnstile), cả hai đều cung cấp API để tích hợp.
+
+\textbf{Giả định của nhóm} (giữ nguyên từ M1):
+\begin{itemize}
+  \item Mỗi nhà máy có 4 làn turnstile; mỗi làn gắn một kiosk và một đầu đọc QR.
+  \item Thời điểm cao điểm là lúc đổi ca, khoảng 800 lượt ra vào trong 30 phút tại mỗi nhà máy.
+  \item Điện thoại của nhân viên truy cập ứng dụng hoặc cổng web qua Internet/4G, độc lập với mạng LAN của nhà máy.
+        Ở M2, nhóm bổ sung: \textbf{điện thoại có thể mất 4G ngay tại cổng} (khu nhà xưởng, tầng hầm), đây là một trong hai vấn đề đề bài nêu.
+\end{itemize}
+
+\subsection{Mục tiêu}
+
+M1 tập trung phân tích yêu cầu và thiết kế. M2 hoàn thiện thiết kế, cài đặt và kiểm thử. Cụ thể, báo cáo này:
+\begin{itemize}
+  \item Cập nhật bối cảnh, yêu cầu và đặc tính kiến trúc theo thiết kế mới, kèm \emph{fitness function} để đo được.
+  \item Phân tích hai vấn đề phát sinh (mất kết nối giữa giao dịch, lộ QR tĩnh) và đề xuất thay đổi kiến trúc (Mục~\ref{sec:issues}).
+  \item Trình bày kiến trúc theo đủ ba nhóm góc nhìn: module, component-and-connector, allocation (Mục~\ref{sec:views}).
+  \item Bổ sung ADR-08 đến ADR-10; ghi rõ ADR nào thay thế hoặc bổ sung ADR của M1 (Mục~\ref{sec:adr}).
+  \item Cài đặt module chính \textbf{Ghi nhận sự kiện chấm công} chạy end-to-end, chỉ ra SOLID trong mã nguồn thật,
+        kiểm thử và báo cáo kết quả đo (Mục~\ref{sec:caidat}, \ref{sec:kiemthu}).
+\end{itemize}
+
+\subsection{Phạm vi}
+
+\textbf{Trong phạm vi hệ thống:} quản lý người dùng và mã QR, quản lý trạm cổng, ghi nhận sự kiện chấm công,
+báo cáo và kiểm toán, quản trị hệ thống.
+
+\textbf{Ngoài phạm vi:} quản lý khách (visitor) và tính lương. Hệ thống chỉ xuất dữ liệu chấm công.
+
+\textbf{Phạm vi cài đặt ở M2:} luồng ghi nhận ra vào từ điện thoại tới PostgreSQL, gồm identity-service (đăng nhập, đăng ký thiết bị),
+trang employee-qr-web, kiosk-agent, attendance-service, thư viện audit/RBAC dùng chung, load test và script chaos.
+Reporting Service, xuất HR/Payroll và Site Edge Node chỉ ở mức thiết kế (Bảng~\ref{tab:caidat-thietke}).
+
+\subsection{Đối tượng sử dụng}
+
+\begin{table}[H]
+\centering
+\caption{Các tác nhân của hệ thống}
+\label{tab:actor}
+\begin{tabular}{L{4cm}L{10.5cm}}
+\toprule
+\textbf{Actor} & \textbf{Nhu cầu chính}\\ \midrule
+Nhân viên & Đăng ký điện thoại, hiển thị QR để ra vào cổng (kể cả khi offline), xem lịch sử chấm công.\\
+Giám sát sản xuất & Xem tình hình có mặt của tổ/ca phụ trách, xác nhận điều chỉnh công.\\
+Nhân sự (HR) & Quản lý hồ sơ nhân viên, duyệt điều chỉnh, xem bản ghi bất thường, xuất dữ liệu sang HR/Payroll.\\
+Bảo vệ & Theo dõi cổng, đối soát giao dịch chưa xác định (ADR-10), thu hồi thiết bị bị mất.\\
+Quản trị viên & Quản lý trạm cổng, phân quyền, cấu hình, xem audit log.\\
+Ban lãnh đạo & Xem báo cáo tổng hợp và dashboard.\\
+HR/Payroll (ngoài) & Nhận dữ liệu chấm công hằng tháng qua API.\\
+Turnstile (ngoài) & Nhận lệnh mở cổng, trả trạng thái theo mã giao dịch.\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[comp, minimum width=5cm, minimum height=2.6cm, fill=blue!10, font=\small\bfseries] (sys) at (0,0) {Hệ thống chấm công\\và kiểm soát ra vào QR};
+  \node[ext, minimum width=3.2cm] (nv) at (-5.6,0.9) {Nhân viên (điện thoại)};
+  \node[ext, minimum width=3.2cm] (gs) at (-5.6,0) {Giám sát sản xuất};
+  \node[ext, minimum width=3.2cm] (hr) at (-5.6,-0.9) {Nhân sự (HR)};
+  \node[ext, minimum width=3.2cm] (bv) at (5.6,0.9) {Bảo vệ};
+  \node[ext, minimum width=3.2cm] (qt) at (5.6,0) {Quản trị viên};
+  \node[ext, minimum width=3.2cm] (ld) at (5.6,-0.9) {Ban lãnh đạo};
+  \node[ext, fill=gray!30, minimum width=3.2cm] (pay) at (-2.4,-3.6) {Hệ thống HR/Payroll};
+  \node[ext, fill=gray!30, minimum width=3.2cm] (ts) at (2.4,-3.6) {Hệ thống turnstile};
+  \foreach \n in {nv,gs,hr} \draw[arr] (\n.east) -- (sys.west |- \n.east);
+  \foreach \n in {bv,qt,ld} \draw[arr] (\n.west) -- (sys.east |- \n.west);
+  \draw[arr] (sys.south -| pay) -- node[lbl, left=1mm]{dữ liệu chấm công,\\danh sách nhân viên} (pay.north);
+  \draw[arr] (sys.south -| ts) -- node[lbl, right=1mm]{mở cổng, tra trạng thái\\theo transaction\_id} (ts.north);
+\end{tikzpicture}
+\caption{Sơ đồ ngữ cảnh của hệ thống}
+\label{fig:context}
+\end{figure}
+
+\subsection{Yêu cầu chức năng}
+
+\subsubsection{Bảng các FR}
+
+FR-01 đến FR-14 giữ nguyên từ M1. M2 bổ sung FR-15 đến FR-17 để giải quyết hai vấn đề phát sinh;
+FR-02 được sửa lại vì QR không còn do trung tâm cấp (ADR-08 thay thế một phần ADR-03).
+
+\begin{longtable}{L{1.4cm}L{2.8cm}L{10.3cm}}
+\caption{Yêu cầu chức năng (in đậm: mới hoặc sửa ở M2)}\label{tab:fr}\\
+\toprule
+\textbf{Mã} & \textbf{Nhóm} & \textbf{Mô tả}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Mã} & \textbf{Nhóm} & \textbf{Mô tả}\\ \midrule
+\endhead
+FR-01 & Người dùng và QR & Tạo, cập nhật, khóa tài khoản nhân viên; đồng bộ danh sách nhân viên từ HR.\\
+\textbf{FR-02} & Người dùng và QR & \textbf{QR động do điện thoại tự ký bằng khóa riêng của thiết bị, đổi mỗi 15 giây; thu hồi theo thiết bị} (M1: trung tâm cấp, sống 30 giây).\\
+FR-03 & Người dùng và QR & Kiểm tra trạng thái nhân viên, hiệu lực QR và quyền truy cập trước khi mở cổng; từ chối QR không hợp lệ hoặc hết hạn.\\
+FR-04 & Trạm cổng & Đăng ký trạm cổng theo nhà máy, hướng vào/ra, liên kết turnstile; theo dõi trạng thái online/offline.\\
+FR-05 & Trạm cổng & Xử lý lỗi thiết bị quét hoặc Turnstile API; thông báo và cảnh báo cho bảo vệ/quản trị viên.\\
+FR-06 & Ghi nhận chấm công & Xác thực QR tại cổng, gửi lệnh mở cổng, ghi giao dịch vào/ra kèm thời gian, cổng, nhà máy.\\
+FR-07 & Ghi nhận chấm công & Hoạt động khi mất kết nối máy chủ: kiosk vẫn xác thực, mở cổng, lưu tạm và tự đồng bộ khi có lại kết nối.\\
+FR-08 & Ghi nhận chấm công & Điều chỉnh công thủ công có phê duyệt của giám sát/HR, lưu lý do.\\
+FR-09 & Ghi nhận chấm công & Chống trùng: bỏ qua giao dịch gửi lại cùng mã; kiểm tra cặp check-in/check-out.\\
+FR-10 & Báo cáo và kiểm toán & Bảng công theo ngày/tháng, đi trễ/về sớm, thiếu check-out; dashboard cho lãnh đạo.\\
+FR-11 & Báo cáo và kiểm toán & Xuất dữ liệu chấm công tháng sang HR/Payroll trước 12:00 ngày 1, có thử lại.\\
+FR-12 & Báo cáo và kiểm toán & HR đối soát dữ liệu đã xuất và gửi lại bản ghi chưa được tiếp nhận.\\
+FR-13 & Quản trị hệ thống & Phân quyền theo vai trò (RBAC), cấu hình hệ thống, xem audit log.\\
+FR-14 & Quản trị hệ thống & Quản lý dữ liệu cá nhân: thời hạn lưu trữ, che dữ liệu theo vai trò, nhân viên xem và yêu cầu sửa dữ liệu của mình.\\
+\textbf{FR-15} & \textbf{Người dùng và QR} & \textbf{Đăng ký thiết bị: nhân viên đăng nhập một lần (cần mạng), điện thoại sinh cặp khóa và gửi khóa công khai. Mỗi nhân viên chỉ một thiết bị hoạt động; đăng ký máy mới thu hồi máy cũ. Bảo vệ/quản trị viên thu hồi được thiết bị bị mất.}\\
+\textbf{FR-16} & \textbf{Người dùng và QR} & \textbf{Sinh QR offline: điện thoại không có mạng vẫn hiển thị QR hợp lệ; kiosk kiểm QR bằng danh sách khóa thiết bị đã đồng bộ, không gọi mạng.}\\
+\textbf{FR-17} & \textbf{Ghi nhận chấm công} & \textbf{Chống dùng lại QR và anti-passback: mỗi QR chỉ dùng một lần; đang ở trong thì không quét vào tiếp, đang ở ngoài thì không quét ra tiếp. QR bị dùng ở hai kiosk khi mất WAN phải được phát hiện và gắn cờ khi đồng bộ.}\\
+\bottomrule
+\end{longtable}
+
+\subsubsection{Danh sách use case}
+
+Sơ đồ use case tổng thể và ba use case đã đặc tả ở M1 (UC-06, UC-08, UC-11) giữ nguyên (Hình~\ref{fig:uc-tong-the}).
+M2 thêm UC-16 (đăng ký thiết bị) và UC-17 (đối soát giao dịch chưa xác định), và sửa luồng của UC-03 và UC-06.
+
+\begin{longtable}{L{1.4cm}L{5.4cm}L{4.4cm}L{3.3cm}}
+\caption{Danh sách use case và FR tương ứng}\label{tab:uc}\\
+\toprule
+\textbf{Mã} & \textbf{Tên use case} & \textbf{Tác nhân} & \textbf{FR}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Mã} & \textbf{Tên use case} & \textbf{Tác nhân} & \textbf{FR}\\ \midrule
+\endhead
+UC-01 & Đồng bộ danh sách nhân viên & Bộ lập lịch; HR/Payroll & FR-01\\
+UC-02 & Quản lý hồ sơ, tài khoản nhân viên & HR & FR-01\\
+UC-03 & Hiển thị QR động (\textbf{sửa: ký trên điện thoại, chạy offline}) & Nhân viên & FR-02, FR-16\\
+UC-04 & Thu hồi thiết bị/QR & HR, Bảo vệ & FR-02, FR-15\\
+UC-05 & Đăng ký, cấu hình trạm cổng & Quản trị viên & FR-04\\
+UC-06 & Quét QR vào cổng (\textbf{sửa}, Bảng~\ref{tab:uc06}) & Nhân viên; Turnstile & FR-03, FR-06, FR-07, FR-09, FR-17\\
+UC-07 & Quét QR ra cổng & Nhân viên; Turnstile & như UC-06\\
+UC-08 & Điều chỉnh công thiếu check-out (M1) & Nhân viên; Giám sát; HR & FR-08\\
+UC-09 & Giám sát cổng, xử lý sự cố & Bảo vệ; Quản trị viên & FR-04, FR-05\\
+UC-10 & Xem báo cáo, dashboard, lịch sử công & Nhân viên; Giám sát; Lãnh đạo & FR-10\\
+UC-11 & Xuất dữ liệu cho HR/Payroll (M1) & Bộ lập lịch; HR; HR/Payroll & FR-11\\
+UC-12 & Đối soát dữ liệu đã xuất & HR & FR-12\\
+UC-13 & Phân quyền, cấu hình hệ thống & Quản trị viên & FR-13\\
+UC-14 & Tra cứu audit log & Quản trị viên & FR-13\\
+UC-15 & Quản lý dữ liệu cá nhân & Quản trị viên; Nhân viên & FR-14\\
+\textbf{UC-16} & \textbf{Đăng ký thiết bị} (Bảng~\ref{tab:uc16}) & Nhân viên & FR-15\\
+\textbf{UC-17} & \textbf{Đối soát giao dịch chưa xác định} & Bảo vệ; Kiosk & FR-05, FR-07\\
+\bottomrule
+\end{longtable}
+
+\begin{figure}[H]
+\centering
+\includegraphics[height=0.72\textheight]{figures/m1-usecase-tong-the.png}
+\caption{Sơ đồ use case tổng thể (từ M1; UC-16, UC-17 bổ sung ở Bảng~\ref{tab:uc})}
+\label{fig:uc-tong-the}
+\end{figure}
+
+\subsubsection{Đặc tả use case thay đổi ở M2}
+
+\begin{longtable}{L{2.6cm}L{11.9cm}}
+\caption{Đặc tả UC-06: Quét mã QR vào cổng (bản M2)}\label{tab:uc06}\\
+\toprule
+\textbf{Mục} & \textbf{Nội dung}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Mục} & \textbf{Nội dung}\\ \midrule
+\endhead
+Tác nhân & Nhân viên; Turnstile Control System\\
+Trigger & Nhân viên đưa QR trên điện thoại tới kiosk ở làn vào.\\
+Tiền điều kiện & PRE-01: Nhân viên đã đăng ký thiết bị (UC-16), thiết bị đang ACTIVE.\newline
+PRE-02: Kiosk đã đồng bộ danh sách khóa thiết bị trong vòng 24 giờ.\newline
+PRE-03: Trạm cổng đã đăng ký, có nhà máy và chiều IN.\newline
+\textbf{Không yêu cầu} điện thoại hoặc kiosk có kết nối tới trung tâm.\\
+Luồng chính & B1-Nhân viên: mở trang QR; điện thoại tự ký token \code{v1.deviceId.issuedAt.nonce.chữ ký} mỗi 15 giây.\newline
+B2-Nhân viên: đưa QR tới camera hoặc đầu đọc của kiosk.\newline
+B3-Kiosk: parse token, tra khóa công khai theo \code{deviceId} trong danh sách đã đồng bộ.\newline
+B4-Kiosk: kiểm hạn dùng (15 giây + 3 giây lệch giờ), chữ ký, anti-passback, nonce dùng một lần.\newline
+B5-Kiosk: tạo \code{transaction_id}, ghi bản ghi PENDING xuống SQLite (write-before-open).\newline
+B6-Kiosk: gửi lệnh mở cổng kèm \code{transaction_id}.\newline
+B7-Turnstile: mở cổng, trả OPENED.\newline
+B8-Kiosk: cập nhật CONFIRMED, hiển thị kết quả và độ trễ.\newline
+B9-Kiosk (nền): đẩy bản ghi lên RabbitMQ, chỉ đánh dấu đã đồng bộ khi broker xác nhận.\newline
+B10-Attendance Service: lưu idempotent theo \code{transaction_id}; gắn cờ nếu nonce đã xuất hiện ở giao dịch khác.\\
+Luồng ngoại lệ & EX-01 (B4): token sai định dạng, hết hạn, sai chữ ký, thiết bị chưa đăng ký hoặc đã thu hồi → từ chối, không ghi giao dịch.\newline
+EX-02 (B4): QR đã dùng → ``QR này đã được dùng, hãy chờ mã mới''.\newline
+EX-03 (B4): đang IN mà quét IN → từ chối theo anti-passback.\newline
+EX-04 (B4): danh sách khóa cũ hơn 24 giờ → kiosk ngừng tự mở cổng, mời gặp bảo vệ.\newline
+EX-05 (B7): turnstile timeout → PENDING\_VERIFICATION, chuyển UC-17.\newline
+EX-06 (B9): mất WAN → giữ bản ghi, thử lại với backoff 2 → 60 giây; cổng vẫn hoạt động.\newline
+EX-07 (B5–B8): kiosk sập giữa giao dịch → khi khởi động lại, bản ghi PENDING được đối soát (UC-17).\\
+Hậu điều kiện & Bản ghi có trạng thái rõ ràng (CONFIRMED, FAILED hoặc PENDING\_VERIFICATION), không mất, không trùng.\\
+Quy tắc & BR-01: phản hồi ≤ 2 giây (p95). BR-02: mỗi lượt có \code{transaction_id}. BR-03: chỉ QR hợp lệ mới được mở cổng. \textbf{BR-04: quyết định mở cổng không phụ thuộc mạng WAN.}\\
+\bottomrule
+\end{longtable}
+
+\begin{longtable}{L{2.6cm}L{11.9cm}}
+\caption{Đặc tả UC-16: Đăng ký thiết bị}\label{tab:uc16}\\
+\toprule
+\textbf{Mục} & \textbf{Nội dung}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Mục} & \textbf{Nội dung}\\ \midrule
+\endhead
+Tác nhân & Nhân viên\\
+Trigger & Nhân viên mở trang QR lần đầu, hoặc đổi điện thoại.\\
+Tiền điều kiện & Tài khoản nhân viên đang hoạt động; điện thoại có mạng; trang mở qua HTTPS (WebCrypto chỉ chạy trong secure context).\\
+Luồng chính & B1: Nhân viên đăng nhập bằng mã nhân viên và PIN.\newline
+B2: Trình duyệt tạo cặp khóa ECDSA P-256, khóa riêng \code{extractable: false}, lưu trong IndexedDB.\newline
+B3: Trình duyệt gửi khóa công khai dạng SPKI kèm access token.\newline
+B4: Identity Service kiểm khóa là EC P-256, thu hồi thiết bị ACTIVE cũ của nhân viên, lưu thiết bị mới, ghi audit.\newline
+B5: Trang chuyển sang chế độ hiển thị QR; từ đây không cần mạng.\newline
+B6: Kiosk nhận khóa mới ở lần đồng bộ kế tiếp (tối đa 30 giây).\\
+Ngoại lệ & EX-01: sai PIN → từ chối, ghi audit LOGIN\_FAILED.\newline
+EX-02: khóa không phải EC P-256 hoặc sai định dạng → HTTP 400.\newline
+EX-03: trình duyệt không có \code{crypto.subtle} (không phải HTTPS) → báo cần mở bằng HTTPS.\\
+Hậu điều kiện & Nhân viên có đúng một thiết bị ACTIVE; mọi thay đổi có audit log.\\
+\bottomrule
+\end{longtable}
+
+UC-17 (đối soát giao dịch chưa xác định) được mô tả bằng sequence diagram ở Hình~\ref{fig:seq-adr10} và trong ADR-10.
+
+\subsection{Yêu cầu phi chức năng}
+
+\begin{longtable}{L{1.6cm}L{3.6cm}L{9.3cm}}
+\caption{Yêu cầu phi chức năng}\label{tab:nfr}\\
+\toprule
+\textbf{Mã} & \textbf{Yêu cầu} & \textbf{Tiêu chí đo}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Mã} & \textbf{Yêu cầu} & \textbf{Tiêu chí đo}\\ \midrule
+\endhead
+NFR-01 & Phản hồi tại kiosk & ≤ 2 giây (p95) từ lúc quét đến lúc có kết quả mở cổng, ở tải 800 giao dịch/30 phút mỗi nhà máy.\\
+NFR-02 & Không mất bản ghi & 0 bản ghi bị mất khi vận hành bình thường, kể cả khi mạng kiosk–trung tâm gián đoạn; không có bản ghi trùng.\\
+NFR-03 & RBAC và audit & Mọi thao tác nhạy cảm và mọi lượt bị từ chối quyền đều ghi ai, làm gì, khi nào; log chỉ ghi thêm.\\
+NFR-04 & Bảo vệ dữ liệu cá nhân & TLS khi truyền, mã hóa khi lưu; QR không chứa mã nhân viên hay họ tên; tuân thủ Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 và Nghị định 356/2025/NĐ-CP.\\
+NFR-05 & Sẵn sàng tại cổng (đề xuất) & Mất kết nối trung tâm, cổng vẫn tự xử lý ít nhất 8 giờ (một ca). \textbf{M2: tối đa 24 giờ} theo tuổi của danh sách khóa (ADR-08). Điện thoại mất mạng vẫn qua cổng.\\
+NFR-06 & Thời hạn HR/Payroll & 100\% kỳ chấm công có trên HR/Payroll trước 12:00 ngày 1.\\
+NFR-07 & Lưu trữ dữ liệu (đề xuất) & Audit log lưu tối thiểu 12 tháng ở chế độ chỉ ghi thêm.\\
+\bottomrule
+\end{longtable}
+
+Tải thực tế nhỏ: 800 giao dịch trong 30 phút tương đương khoảng 0,44 giao dịch/giây mỗi nhà máy.
+Thách thức chính không phải khả năng mở rộng mà là độ trễ thấp, toàn vẹn dữ liệu và độ tin cậy khi mạng hoặc thiết bị gặp sự cố.

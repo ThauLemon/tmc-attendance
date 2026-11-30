@@ -1,0 +1,231 @@
+\section{Các góc nhìn kiến trúc}
+\label{sec:views}
+
+Theo cách tiếp cận Views and Beyond~\cite{clements}, kiến trúc được tài liệu hóa qua ba nhóm góc nhìn.
+M1 mới có module view cho Kiosk Agent và Reporting. M2 bổ sung module view cho mọi thành phần đã cài, khớp đúng cấu trúc repo,
+và thêm implementation view, work assignment view trong nhóm allocation.
+
+\subsection{Module view}
+
+\subsubsection{Phân rã và quan hệ phụ thuộc giữa các module}
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[node distance=9mm and 6mm]
+  \node[comp, minimum width=3cm] (id) {identity-service};
+  \node[comp, minimum width=3cm, right=of id] (kiosk) {kiosk-agent};
+  \node[comp, minimum width=3cm, right=of kiosk] (att) {attendance-service};
+  \node[comp, minimum width=2.4cm, right=of att, fill=gray!10] (lt) {load-test};
+  \node[comp, fill=yellow!15, minimum width=7cm, below=14mm of kiosk, xshift=-10mm] (audit) {audit-lib\\\scriptsize JdbcAuditWriter, RbacPolicy, RbacInterceptor, HmacAccessTokenService};
+  \node[comp, fill=green!10, minimum width=13cm, below=10mm of audit, xshift=10mm] (contracts) {contracts\\\scriptsize IQrValidator, IGateController, IAttendanceStore, IAttendancePublisher, IAuditWriter, QrToken, QrTokenSigner, AttendanceEvent, DeviceKey};
+  \draw[arr] (id) -- (audit); \draw[arr] (kiosk) -- (audit); \draw[arr] (att) -- (audit);
+  \draw[arr] (audit) -- (contracts);
+  \draw[arr] (id.south west) to[bend right=25] (contracts.north west);
+  \draw[arr] (att.south) to[bend left=15] (contracts.north east);
+  \draw[arr] (lt.south) to[bend left=10] (contracts.north east);
+  \draw[arr] (kiosk.south east) -- (contracts.north -| kiosk.south east);
+\end{tikzpicture}}
+\caption{Module view: phân rã Maven multi-module và quan hệ ``uses''. Mũi tên chỉ đi xuống \texttt{contracts}/\texttt{audit-lib}}
+\label{fig:module-tong}
+\end{figure}
+
+\textbf{Quy tắc phụ thuộc:} không service nào phụ thuộc mã nguồn của service khác. Các service chỉ nói chuyện qua HTTP hoặc RabbitMQ.
+Quy tắc này được Maven kiểm khi build: một module không khai báo phụ thuộc thì không biên dịch được nếu dùng lớp của module kia.
+
+\subsubsection{Module view chi tiết: kiosk-agent}
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}
+  % Cột 1-2: lớp điều phối
+  \node[comp, minimum width=3cm] (ctrl) at (0,0.2) {KioskController};
+  \node[comp, minimum width=3cm] (as) at (0,-1.6) {AccessService};
+  \node[comp, minimum width=3cm] (rec) at (0,-3.4) {PendingTransaction-\\Recovery};
+  \node[comp, minimum width=3cm] (sync) at (0,-5.2) {AttendanceSyncWorker};
+  % Cột 3: interface trong contracts
+  \node[iface, minimum width=3.2cm] (iqv) at (5.2,0) {IQrValidator};
+  \node[iface, minimum width=3.2cm] (igc) at (5.2,-1.6) {IGateController};
+  \node[iface, minimum width=3.2cm] (ias) at (5.2,-3.4) {IAttendanceStore};
+  \node[iface, minimum width=3.2cm] (pub) at (5.2,-5.2) {IAttendancePublisher};
+  % Cột 4: cài đặt
+  \node[comp, minimum width=3.6cm] (sqv) at (10,0) {qr.SignedQrValidator};
+  \node[comp, minimum width=3.6cm] (ts) at (10,-1.6) {TurnstileSimulator};
+  \node[comp, minimum width=3.6cm] (store) at (10,-3.4) {SqliteAttendanceStore};
+  \node[comp, minimum width=3.6cm] (rap) at (10,-5.2) {RabbitAttendancePublisher};
+  % Phía trên: gói qr
+  \node[comp, minimum width=4.4cm] (rules) at (10.6,2.2) {QrValidationRule (theo @Order):\\\scriptsize Freshness → DeviceSignature\\\scriptsize → AntiPassback → NonceReplay};
+  \node[iface, minimum width=3.2cm] (dir) at (5.2,2.2) {IDeviceKeyDirectory};
+  \node[iface] (nr) at (9.2,4.0) {INonceRegistry};
+  \node[iface] (pt) at (12.2,4.0) {IPresenceTracker};
+  \node[comp, minimum width=3cm] (job) at (0,4.0) {qr.DeviceKeySyncJob};
+  \node[iface, minimum width=3.2cm] (src) at (5.2,4.0) {IDeviceKeySource};
+
+  \draw[arr] (ctrl) -- (as);
+  \draw[arr] (as) -- (iqv.west); \draw[arr] (as) -- (igc); \draw[arr] (as) -- (ias.west);
+  \draw[arr] (rec) -- (igc.west); \draw[arr] (rec) -- (ias);
+  \draw[arr] (sync) -- (ias.west); \draw[arr] (sync) -- (pub);
+  \draw[darr] (sqv) -- (iqv); \draw[darr] (ts) -- (igc); \draw[darr] (store) -- (ias); \draw[darr] (rap) -- (pub);
+  \draw[arr] (sqv) -- (rules); \draw[arr] (sqv.north west) -- (dir.south east);
+  \draw[arr] (rules) -- (nr); \draw[arr] (rules) -- (pt);
+  \draw[arr] (job) -- (src);
+  \begin{scope}[on background layer]
+    \node[zone, fit=(rules)(dir)(nr)(pt)(job)(src), inner sep=6pt, label={[font=\scriptsize\bfseries]above left:gói kiosk.qr (ADR-08)}] {};
+  \end{scope}
+\end{tikzpicture}}
+\caption{Module view chi tiết của kiosk-agent. Nền vàng: interface; nét liền: phụ thuộc; nét đứt: cài đặt.
+VerificationController và các controller khác dùng \texttt{IAttendanceStore}, không vẽ để sơ đồ gọn}
+\label{fig:module-kiosk}
+\end{figure}
+
+\subsubsection{Bảng module của các service}
+
+\begin{longtable}{L{3.6cm}L{6.3cm}L{4.6cm}}
+\caption{Gói và lớp chính trong từng module}\label{tab:module}\\
+\toprule
+\textbf{Gói} & \textbf{Lớp} & \textbf{Trách nhiệm}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Gói} & \textbf{Lớp} & \textbf{Trách nhiệm}\\ \midrule
+\endhead
+\multicolumn{3}{l}{\textbf{identity-service}}\\
+\code{identity.account} & AuthController, AuthService, PasswordHasher, IAccountRepository, JdbcAccountRepository, DemoDataSeeder & Đăng nhập, cấp token\\
+\code{identity.device} & DeviceController, DeviceKeyController, DeviceRegistrationService, IDeviceRepository, JdbcDeviceRepository, DevicePublicKeys & Đăng ký/thu hồi thiết bị, danh sách khóa\\
+\code{identity.audit} & AuditLogController & Đọc audit log\\
+\code{identity.config} & IdentityConfig, ApiExceptionHandler & Composition root, RBAC\\
+\code{static/} & index.html, app.js, sw.js & employee-qr-web\\
+\multicolumn{3}{l}{\textbf{kiosk-agent}}\\
+\code{kiosk} & AccessService, KioskController, SqliteAttendanceStore, TurnstileSimulator, AttendanceSyncWorker, RabbitAttendancePublisher, PendingTransactionRecovery, VerificationController, QrCodeDecoderController, KioskSecurityConfig & Luồng quét, lưu trữ, đồng bộ, đối soát\\
+\code{kiosk.qr} & SignedQrValidator, 4 QrValidationRule, SqliteDeviceKeyDirectory, DeviceKeySyncJob, IdentityServiceDeviceKeySource, SqliteNonceRegistry, SqlitePresenceTracker & Kiểm QR (ADR-08)\\
+\multicolumn{3}{l}{\textbf{attendance-service}}\\
+\code{service} & AttendanceEventListener, AttendanceRecordRepository, AttendanceQueryController, RabbitTopologyConfig, AttendanceSecurityConfig & Consumer idempotent, tra cứu, gắn cờ\\
+\multicolumn{3}{l}{\textbf{audit-lib}}\\
+\code{audit}, \code{audit.rbac} & JdbcAuditWriter; Role, Permission, RbacPolicy, ITokenIssuer, ITokenVerifier, HmacAccessTokenService, RequiresPermission, RbacInterceptor & Audit chỉ INSERT, RBAC\\
+\bottomrule
+\end{longtable}
+
+\subsection{Component-and-connector view}
+
+Sơ đồ C\&C ở Hình~\ref{fig:cc}; hành vi theo thời gian ở Hình~\ref{fig:seq-dangky}, \ref{fig:seq-wan}, \ref{fig:seq-adr10}.
+Bảng~\ref{tab:connector} mô tả các connector.
+
+\begin{longtable}{L{3.6cm}L{2.8cm}L{8.1cm}}
+\caption{Các connector trong C\&C view}\label{tab:connector}\\
+\toprule
+\textbf{Connector} & \textbf{Kiểu} & \textbf{Tính chất}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Connector} & \textbf{Kiểu} & \textbf{Tính chất}\\ \midrule
+\endhead
+Điện thoại → Kiosk & Quang học (QR) & Một chiều, không cần mạng; token tự chứa chữ ký\\
+Điện thoại → Identity & HTTPS REST & Chỉ khi đăng nhập, đăng ký thiết bị; token Bearer\\
+Kiosk → Identity & HTTPS REST, polling 30 giây & Token máy vai trò KIOSK; lỗi thì giữ danh sách cũ\\
+Kiosk → Turnstile & LAN, gọi đồng bộ & \code{open(transactionId)} idempotent; \code{getStatus(transactionId)}\\
+Kiosk → RabbitMQ & AMQP, publisher confirm & Chỉ đánh dấu đã đồng bộ khi ack; mandatory + returns\\
+RabbitMQ → Attendance & AMQP, quorum queue & Không requeue vô hạn; lỗi sang DLQ; consumer idempotent\\
+Service → PostgreSQL & JDBC & Mỗi service một schema\\
+Kiosk → SQLite & JDBC, một connection & WAL, \code{busy_timeout}; ghi trước khi mở cổng\\
+\bottomrule
+\end{longtable}
+
+\subsection{Allocation views}
+
+\subsubsection{Deployment view}
+
+Kiến trúc vật lý ở Hình~\ref{fig:m1-deploy} (môi trường thật) và Hình~\ref{fig:deploy-demo} (môi trường demo). Bảng~\ref{tab:anhxa} ánh xạ component vào nút.
+
+\subsubsection{Implementation view}
+
+\begin{table}[H]
+\centering
+\caption{Implementation view: module trong report → thư mục mã nguồn}
+\label{tab:impl}
+\begin{tabular}{L{5cm}L{9.5cm}}
+\toprule
+\textbf{Module trong report} & \textbf{Thư mục trong repo}\\ \midrule
+Contracts (interface, QR token) & \code{contracts/}\\
+Admin \& Audit (dạng thư viện) & \code{audit-lib/}\\
+Identity Service + employee-qr-web & \code{identity-service/} (web tĩnh ở \code{src/main/resources/static/})\\
+Kiosk Agent & \code{kiosk-agent/} (luật QR ở gói \code{kiosk.qr})\\
+Attendance Service & \code{attendance-service/}\\
+Kiểm thử tải, chaos & \code{load-test/}, \code{infra/chaos.ps1}, \code{infra/chaos.sh}\\
+Hạ tầng demo, CI & \code{infra/docker-compose.yml}, \code{Dockerfile}, \code{.github/workflows/ci.yml}\\
+ADR & \code{docs/adr/}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Work assignment view}
+
+\begin{table}[H]
+\centering
+\caption{Work assignment view: module → người phụ trách theo kế hoạch}
+\label{tab:work}
+\begin{tabular}{L{6.5cm}L{3.5cm}L{4.5cm}}
+\toprule
+\textbf{Module} & \textbf{Phụ trách} & \textbf{Vai trò}\\ \midrule
+Tích hợp, docker-compose, CI & Châu & Nhóm trưởng\\
+identity-service (đăng nhập, thiết bị) & Phú & Identity\\
+Giao thức QR, validator, employee-qr-web & Hưng & Bảo mật QR\\
+kiosk-agent (AccessService, SQLite, simulator, recovery, webcam) & Nam & Kiosk Agent\\
+Đồng bộ, attendance-service & Dũng & Đồng bộ\\
+load-test, chaos, kiểm thử & Vũ & Chất lượng\\
+audit-lib, RBAC, ADR, SOLID & Anh & SOLID\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Data view}
+
+Mỗi service sở hữu một schema riêng trong cùng cụm PostgreSQL (ADR-01); kiosk có CSDL SQLite cục bộ.
+Data view tổng thể của M1 vẫn đúng cho phần chưa cài (Hình~\ref{fig:m1-data}). Bảng~\ref{tab:data} là phần đã cài ở M2.
+
+\begin{longtable}{L{3.6cm}L{5.4cm}L{5.5cm}}
+\caption{Data view của phần đã cài đặt}\label{tab:data}\\
+\toprule
+\textbf{Bảng} & \textbf{Cột chính} & \textbf{Ràng buộc gắn với yêu cầu}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Bảng} & \textbf{Cột chính} & \textbf{Ràng buộc gắn với yêu cầu}\\ \midrule
+\endhead
+\code{identity.account} & username, password\_hash, role, employee\_id, active & PIN băm PBKDF2 có salt (NFR-04)\\
+\code{identity.device} & device\_id, employee\_id, public\_key\_spki, status, registered\_at, revoked\_at & Chỉ lưu khóa công khai; một thiết bị ACTIVE mỗi nhân viên (FR-15)\\
+\code{identity.audit_log} & occurred\_at, actor, action, target, detail & Chỉ INSERT (NFR-03)\\
+\code{attendance.attendance_record} & transaction\_id (PK), employee\_id, device\_id, kiosk\_id, direction, scanned\_at, status, nonce, flagged, flag\_reason & PK chống trùng (NFR-02); index theo nonce để gắn cờ (FR-17)\\
+\code{attendance.audit_log} & như trên & Ai xem dữ liệu chấm công của ai\\
+SQLite \code{attendance_event} & transaction\_id, status, synced, ... & Ghi trước khi mở cổng; \code{synced} về 0 khi đổi trạng thái\\
+SQLite \code{device_key}, \code{kiosk_state} & device\_id, employee\_id, public\_key\_spki; thời điểm đồng bộ & Kiểm QR khi mất mạng; giới hạn 24 giờ\\
+SQLite \code{used_nonce} & nonce (PK), device\_id, used\_at & Nonce dùng một lần, xóa sau 5 phút\\
+SQLite \code{audit_log} & như trên & Thao tác đối soát của bảo vệ\\
+\bottomrule
+\end{longtable}
+
+\begin{figure}[H]
+\centering
+\includegraphics[height=0.55\textheight]{figures/m1-data-view.png}
+\caption{Data view tổng thể từ M1 (các schema theo dịch vụ sở hữu)}
+\label{fig:m1-data}
+\end{figure}
+
+\subsection{Tổng hợp các góc nhìn}
+
+\begin{longtable}{L{2.8cm}L{3.6cm}L{4.6cm}L{3.5cm}}
+\caption{Ánh xạ hình và bảng vào góc nhìn kiến trúc}\label{tab:tonghop-view}\\
+\toprule
+\textbf{Góc nhìn} & \textbf{Hình/Bảng} & \textbf{Câu hỏi trả lời} & \textbf{Tương ứng 4+1}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Góc nhìn} & \textbf{Hình/Bảng} & \textbf{Câu hỏi trả lời} & \textbf{Tương ứng 4+1}\\ \midrule
+\endhead
+Ngữ cảnh & Hình~\ref{fig:context} & Ranh giới hệ thống, actor & --\\
+Use case & Hình~\ref{fig:uc-tong-the}, Bảng~\ref{tab:uc06}, \ref{tab:uc16} & Hệ thống làm gì cho ai & Scenarios\\
+Module & Hình~\ref{fig:module-tong}, \ref{fig:module-kiosk}, Bảng~\ref{tab:module} & Mã nguồn tổ chức thế nào, phụ thuộc theo hướng nào & Development\\
+C\&C & Hình~\ref{fig:cc}, Bảng~\ref{tab:connector} & Thành phần chạy nào, nối bằng gì & Logical, Process\\
+Hành vi & Hình~\ref{fig:seq-dangky}, \ref{fig:seq-wan}, \ref{fig:seq-adr10} & Tương tác theo thời gian, xử lý lỗi & Process\\
+Deployment & Hình~\ref{fig:m1-deploy}, \ref{fig:deploy-demo}, Bảng~\ref{tab:anhxa} & Chạy trên phần cứng, mạng nào & Physical\\
+Implementation & Bảng~\ref{tab:impl} & Module nằm ở thư mục nào & Development\\
+Work assignment & Bảng~\ref{tab:work} & Ai phụ trách module nào & --\\
+Dữ liệu & Bảng~\ref{tab:data}, Hình~\ref{fig:m1-data} & Ai sở hữu dữ liệu nào, ràng buộc gì & Logical\\
+\bottomrule
+\end{longtable}
