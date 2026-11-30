@@ -18,6 +18,10 @@
       <artifactId>contracts</artifactId>
     </dependency>
     <dependency>
+      <groupId>com.tmc.attendance</groupId>
+      <artifactId>audit-lib</artifactId>
+    </dependency>
+    <dependency>
       <groupId>com.google.zxing</groupId>
       <artifactId>javase</artifactId>
       <version>3.5.3</version>

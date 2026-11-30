@@ -10,7 +10,7 @@ import java.util.Base64;
 
 /**
  * Ký và kiểm chữ ký QR token phía Java. Dùng cho unit test, load-test và thư viện verify trong kiosk.
- * Phía điện thoại ký bằng WebCrypto với cùng thuật toán. BẢN NHÁP: Hưng phụ trách.
+ * Phía điện thoại ký bằng WebCrypto với cùng thuật toán (đã kiểm chéo trình duyệt ↔ Java).
  */
 public final class QrTokenSigner {
 

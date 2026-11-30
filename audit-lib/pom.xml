@@ -10,7 +10,7 @@
   </parent>
 
   <artifactId>audit-lib</artifactId>
-  <description>Cai dat IAuditWriter dung chung (bang audit_log chi INSERT).</description>
+  <description>IAuditWriter dung chung (bang audit_log chi INSERT) va RBAC toi thieu (token HMAC, RbacPolicy, RbacInterceptor).</description>
 
   <dependencies>
     <dependency>
@@ -20,6 +20,24 @@
     <dependency>
       <groupId>org.springframework</groupId>
       <artifactId>spring-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-webmvc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>jakarta.servlet</groupId>
+      <artifactId>jakarta.servlet-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
     </dependency>
   </dependencies>
 </project>

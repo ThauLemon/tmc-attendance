@@ -95,7 +95,7 @@ public class AttendanceSyncWorker {
                 log.debug("Chưa gửi được {}, sẽ thử lại sau", event.transactionId());
                 break;
             }
-            store.markSynced(event.transactionId());
+            store.markSynced(event);
             synced++;
         }
 

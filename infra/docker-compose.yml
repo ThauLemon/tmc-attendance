@@ -1,7 +1,10 @@
 # Chạy toàn hệ thống: docker compose -f infra/docker-compose.yml up --build
-# Mật khẩu ở đây chỉ dùng cho môi trường dev/demo.
+# Mật khẩu và khóa bí mật ở đây chỉ dùng cho môi trường dev/demo.
 
 name: tmc-attendance
+
+x-auth-secret: &auth-secret
+  TMC_AUTH_SECRET: ${TMC_AUTH_SECRET:-demo-secret-change-me-0123456789}
 
 services:
   rabbitmq:
@@ -34,13 +37,19 @@ services:
       timeout: 5s
       retries: 10
 
+  # Nhân viên, thiết bị, đăng nhập; phục vụ trang employee-qr-web tại http://localhost:8081
   identity-service:
     build:
       context: ..
       args:
         MODULE: identity-service
     environment:
+      <<: *auth-secret
       SERVER_PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/attendance
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "8081:8080"
 
@@ -50,6 +59,7 @@ services:
       args:
         MODULE: attendance-service
     environment:
+      <<: *auth-secret
       SERVER_PORT: 8080
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/attendance
       SPRING_RABBITMQ_HOST: rabbitmq
@@ -69,10 +79,12 @@ services:
       args:
         MODULE: kiosk-agent
     environment:
+      <<: *auth-secret
       SERVER_PORT: 8080
       KIOSK_DB_PATH: /data/kiosk.db
       KIOSK_KIOSKID: kiosk-1
       KIOSK_SITEID: site-01
+      KIOSK_IDENTITY_BASEURL: http://identity-service:8080
       SPRING_RABBITMQ_HOST: rabbitmq
     volumes:
       - kiosk-1-data:/data
@@ -88,10 +100,12 @@ services:
       args:
         MODULE: kiosk-agent
     environment:
+      <<: *auth-secret
       SERVER_PORT: 8080
       KIOSK_DB_PATH: /data/kiosk.db
       KIOSK_KIOSKID: kiosk-2
       KIOSK_SITEID: site-01
+      KIOSK_IDENTITY_BASEURL: http://identity-service:8080
       SPRING_RABBITMQ_HOST: rabbitmq
     volumes:
       - kiosk-2-data:/data
@@ -100,6 +114,20 @@ services:
         condition: service_started
     ports:
       - "8083:8080"
+
+  # Load test NFR-01, chỉ chạy khi gọi (không cần cài Java):
+  #   docker compose -f infra/docker-compose.yml --profile tools run --rm load-test
+  load-test:
+    profiles: ["tools"]
+    build:
+      context: ..
+      args:
+        MODULE: load-test
+    command: ["--kiosk", "http://kiosk-1:8080", "--identity", "http://identity-service:8080",
+              "--scans", "800", "--devices", "200", "--concurrency", "40"]
+    depends_on:
+      - kiosk-1
+      - identity-service
 
 volumes:
   postgres-data:

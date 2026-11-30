@@ -54,6 +54,19 @@ class AttendanceEventListenerTest {
         verify(repo, never()).flagByNonce(anyString(), anyString());
     }
 
+    @Test
+    void appliesVerificationVerdictForKnownTransaction() {
+        AttendanceRecordRepository repo = mock(AttendanceRecordRepository.class);
+        AttendanceEvent verdict = sampleEvent("tx-4", "kiosk-1", "nonce-4");
+        when(repo.insertIfAbsent(verdict)).thenReturn(false);
+        when(repo.resolvePendingVerification("tx-4", AttendanceStatus.CONFIRMED)).thenReturn(true);
+
+        new AttendanceEventListener(repo).onAttendanceRecorded(verdict);
+
+        verify(repo).resolvePendingVerification("tx-4", AttendanceStatus.CONFIRMED);
+        verify(repo, never()).flagByNonce(anyString(), anyString());
+    }
+
     private static AttendanceEvent sampleEvent(String txId, String kioskId, String nonce) {
         return new AttendanceEvent(
                 txId,

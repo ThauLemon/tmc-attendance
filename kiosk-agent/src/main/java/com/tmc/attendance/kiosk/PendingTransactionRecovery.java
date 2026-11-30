@@ -5,18 +5,27 @@ import com.tmc.attendance.contracts.AttendanceStatus;
 import com.tmc.attendance.contracts.GateResult;
 import com.tmc.attendance.contracts.IGateController;
 import com.tmc.attendance.contracts.IAttendanceStore;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Đối soát giao dịch PENDING và PENDING_VERIFICATION khi khởi động và định kỳ bằng transactionId.
+ * Đối soát giao dịch PENDING và PENDING_VERIFICATION bằng transactionId (ADR-10).
  *
+ * <ul>
+ *   <li>Khi khởi động: mọi bản ghi PENDING đều là giao dịch dở dang do kiosk sập.</li>
+ *   <li>Định kỳ: chỉ xét PENDING cũ hơn kiosk.recovery-min-age, để không đụng lượt quét đang chờ turnstile.</li>
+ * </ul>
  */
 @Component
 public class PendingTransactionRecovery implements ApplicationRunner {
@@ -25,20 +34,36 @@ public class PendingTransactionRecovery implements ApplicationRunner {
 
     private final IAttendanceStore store;
     private final IGateController gate;
+    private final Clock clock;
+    private final Duration minPendingAge;
 
     public PendingTransactionRecovery(IAttendanceStore store, IGateController gate) {
+        this(store, gate, Clock.systemUTC(), Duration.ofSeconds(30));
+    }
+
+    @Autowired
+    public PendingTransactionRecovery(IAttendanceStore store, IGateController gate, Clock clock,
+                                      @Value("${kiosk.recovery-min-age:30s}") Duration minPendingAge) {
         this.store = store;
         this.gate = gate;
+        this.clock = clock;
+        this.minPendingAge = minPendingAge;
     }
 
     @Override
     public void run(ApplicationArguments args) {
-        reconcilePendingTransactions();
+        reconcile(Instant.MAX);
     }
 
     @Scheduled(fixedDelayString = "${kiosk.recovery-interval-ms:5000}")
     public void reconcilePendingTransactions() {
-        List<AttendanceEvent> transactions = new ArrayList<>(store.findByStatus(AttendanceStatus.PENDING));
+        reconcile(clock.instant().minus(minPendingAge));
+    }
+
+    private void reconcile(Instant pendingCutoff) {
+        List<AttendanceEvent> transactions = new ArrayList<>(store.findByStatus(AttendanceStatus.PENDING).stream()
+                .filter(e -> e.scannedAt().isBefore(pendingCutoff))
+                .toList());
         transactions.addAll(store.findByStatus(AttendanceStatus.PENDING_VERIFICATION));
 
         int confirmed = 0;

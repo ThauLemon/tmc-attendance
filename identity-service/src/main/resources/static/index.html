@@ -3,19 +3,74 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f3d5e">
   <title>TMC - QR nhân viên</title>
+  <style>
+    :root { --brand: #0f3d5e; --ok: #1d7a46; --err: #b3261e; --muted: #5b6770; --bg: #f4f6f8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: #1b1f23; }
+    header { background: var(--brand); color: #fff; padding: 14px 16px; }
+    header h1 { margin: 0; font-size: 18px; }
+    main { max-width: 420px; margin: 0 auto; padding: 16px; }
+    section { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    label { display: block; margin: 10px 0 4px; font-weight: 600; font-size: 14px; }
+    input { width: 100%; padding: 10px; font-size: 16px; border: 1px solid #c7ced4; border-radius: 8px; }
+    button { width: 100%; margin-top: 14px; padding: 12px; font-size: 16px; border: 0; border-radius: 8px; background: var(--brand); color: #fff; cursor: pointer; }
+    button.secondary { background: #e3e8ec; color: #1b1f23; }
+    button:disabled { opacity: .6; cursor: default; }
+    #qr { display: flex; justify-content: center; padding: 8px; background: #fff; }
+    #qr svg { width: 100%; max-width: 340px; height: auto; }
+    .bar { height: 6px; background: #e3e8ec; border-radius: 3px; overflow: hidden; margin-top: 10px; }
+    .bar > div { height: 100%; background: var(--ok); transition: width 1s linear; }
+    .meta { font-size: 13px; color: var(--muted); margin-top: 8px; word-break: break-all; }
+    .status { margin-top: 10px; font-size: 14px; }
+    .status.err { color: var(--err); }
+    .status.ok { color: var(--ok); }
+    .hidden { display: none; }
+    details { margin-top: 10px; font-size: 13px; }
+    textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; height: 80px; }
+  </style>
 </head>
 <body>
-  <h1>employee-qr-web</h1>
-  <p>SKELETON. Trang này sẽ sinh và ký QR mỗi 15 giây bằng WebCrypto (Hưng), sau khi đăng nhập (Phú).</p>
-  <p>Lưu ý: WebCrypto (<code>crypto.subtle</code>) chỉ chạy trên HTTPS hoặc localhost.
-     Khi mở từ điện thoại phải dùng tunnel (cloudflared, ngrok) hoặc mkcert.</p>
-  <p id="crypto-check"></p>
-  <script>
-    document.getElementById('crypto-check').textContent =
-      window.crypto && window.crypto.subtle
-        ? 'crypto.subtle: có sẵn trên trình duyệt này.'
-        : 'crypto.subtle: KHÔNG có. Trang đang không chạy trên HTTPS.';
-  </script>
+  <header><h1>TMC · QR chấm công</h1></header>
+  <main>
+    <section id="env-warning" class="hidden">
+      <strong>Trình duyệt chưa hỗ trợ ký số.</strong>
+      <p class="meta">WebCrypto (<code>crypto.subtle</code>) chỉ chạy trên HTTPS hoặc localhost.
+        Khi mở từ điện thoại, hãy dùng địa chỉ HTTPS (tunnel cloudflared/ngrok hoặc mkcert).</p>
+    </section>
+
+    <section id="login-view" class="hidden">
+      <h2>Đăng ký điện thoại</h2>
+      <p class="meta">Chỉ cần mạng ở bước này. Sau khi đăng ký, QR được sinh ngay trên máy, không cần mạng.
+        Đăng ký máy mới sẽ thu hồi máy cũ.</p>
+      <form id="login-form">
+        <label for="username">Mã nhân viên</label>
+        <input id="username" autocomplete="username" placeholder="Ví dụ: E0001" required>
+        <label for="password">PIN</label>
+        <input id="password" type="password" inputmode="numeric" autocomplete="current-password" required>
+        <label for="device-name">Tên thiết bị (tùy chọn)</label>
+        <input id="device-name" placeholder="Ví dụ: iPhone của tôi">
+        <button id="register-btn" type="submit">Đăng nhập và đăng ký thiết bị</button>
+      </form>
+      <p id="login-status" class="status" role="status"></p>
+    </section>
+
+    <section id="qr-view" class="hidden">
+      <div id="qr" aria-label="Mã QR chấm công"></div>
+      <div class="bar"><div id="countdown"></div></div>
+      <p id="qr-meta" class="meta"></p>
+      <p id="net-status" class="meta"></p>
+      <details>
+        <summary>Token dạng chữ (dùng khi kiosk không quét được)</summary>
+        <textarea id="token-text" readonly></textarea>
+      </details>
+      <button id="reset-btn" class="secondary" type="button">Gỡ thiết bị khỏi trình duyệt này</button>
+    </section>
+  </main>
+
+  <!-- Thư viện vẽ QR; service worker giữ bản sao để trang vẫn chạy khi mất mạng. -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

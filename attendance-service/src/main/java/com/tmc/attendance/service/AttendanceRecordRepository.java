@@ -1,6 +1,7 @@
 package com.tmc.attendance.service;
 
 import com.tmc.attendance.contracts.AttendanceEvent;
+import com.tmc.attendance.contracts.AttendanceStatus;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,20 @@ public class AttendanceRecordRepository {
                 e.transactionId(), e.employeeId(), e.deviceId(), e.kioskId(), e.siteId(), e.direction().name(),
                 Timestamp.from(e.scannedAt()), e.status().name(), e.nonce());
         return inserted == 1;
+    }
+
+    /**
+     * Áp kết luận đối soát (ADR-10): chỉ đổi bản ghi đang PENDING_VERIFICATION sang CONFIRMED hoặc FAILED.
+     * Bản ghi đã có kết luận thì giữ nguyên, nên message gửi lặp không làm sai dữ liệu (idempotent).
+     */
+    public boolean resolvePendingVerification(String transactionId, AttendanceStatus status) {
+        if (status != AttendanceStatus.CONFIRMED && status != AttendanceStatus.FAILED) {
+            return false;
+        }
+        return jdbc.update("""
+                UPDATE attendance.attendance_record SET status = ?
+                WHERE transaction_id = ? AND status = 'PENDING_VERIFICATION'
+                """, status.name(), transactionId) == 1;
     }
 
     /** Kiểm tra có giao dịch khác đã dùng cùng nonce (ví dụ quét cùng QR ở 2 kiosk khi mất WAN). */

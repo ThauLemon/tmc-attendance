@@ -21,6 +21,11 @@ spring:
         # Message lỗi sang dead-letter queue thay vì quay lại hàng đợi mãi.
         default-requeue-rejected: false
 
+tmc:
+  auth:
+    # Dùng chung với identity-service để kiểm access token. Môi trường thật: đặt TMC_AUTH_SECRET.
+    secret: ${TMC_AUTH_SECRET:dev-only-secret-change-me-0123456789}
+
 management:
   endpoints:
     web:

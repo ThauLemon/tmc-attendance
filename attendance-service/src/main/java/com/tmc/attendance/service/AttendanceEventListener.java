@@ -28,7 +28,13 @@ public class AttendanceEventListener {
     @RabbitListener(queues = AttendanceMessaging.QUEUE)
     public void onAttendanceRecorded(AttendanceEvent event) {
         if (!repository.insertIfAbsent(event)) {
-            log.info("Bỏ qua bản ghi trùng {}", event.transactionId());
+            // Cùng transactionId: hoặc là gửi lặp (bỏ qua), hoặc là kết luận đối soát ADR-10 cho bản ghi
+            // trước đó còn PENDING_VERIFICATION.
+            if (repository.resolvePendingVerification(event.transactionId(), event.status())) {
+                log.info("Cập nhật kết luận đối soát {} → {}", event.transactionId(), event.status());
+            } else {
+                log.info("Bỏ qua bản ghi trùng {}", event.transactionId());
+            }
             return;
         }
 
