@@ -1,90 +1,56 @@
 # attendance-service
 
-Dịch vụ trung tâm tiếp nhận sự kiện chấm công từ các kiosk qua RabbitMQ, lưu trữ bền vững vào PostgreSQL (idempotent) và cung cấp API tra cứu/hậu kiểm.
+Dịch vụ trung tâm tiếp nhận sự kiện chấm công từ các kiosk qua RabbitMQ, lưu trữ bền vững vào PostgreSQL (idempotent) và cung cấp API tra cứu và hậu kiểm.
 
 ## Chức năng chính
 
-1. **Idempotent Consumer (ADR-04, NFR-02):**
-   - `AttendanceEventListener` lắng nghe queue `attendance.recorded` (exchange `tmc.attendance`, routing key `attendance.recorded`).
-   - `AttendanceRecordRepository.insertIfAbsent` dùng `ON CONFLICT (transaction_id) DO NOTHING` để loại bỏ bản ghi gửi lặp khi kiosk mất ack.
-   - Message lỗi không bị requeue vô hạn (`default-requeue-rejected: false`) mà chuyển sang Dead-Letter Queue `attendance.recorded.dlq`.
-2. **Phát hiện QR dùng lặp giữa các kiosk (ADR-09, Issue 2):**
-   - Khi nhận bản ghi mới (`transaction_id` chưa tồn tại) nhưng phát hiện `nonce` đã xuất hiện ở giao dịch khác (ví dụ quét cùng mã QR ở 2 kiosk khi mất WAN), hệ thống tự động gắn cờ `flagged = true` với lý do `DUPLICATE_QR_NONCE`.
-3. **API tra cứu:**
-   - `GET /api/attendance?employeeId=<id>`: lịch sử chấm công của nhân viên.
-   - `GET /api/attendance/count`: trả về `{"total": <tổng>, "flagged": <số bản ghi bất thường>}`.
-   - `GET /api/attendance/flagged`: danh sách bản ghi bị gắn cờ bất thường.
-   - `GET /api/attendance/pending-verification`: danh sách bản ghi chờ xác minh turnstile (`PENDING_VERIFICATION`, ADR-10).
+1. **Idempotent consumer (ADR-04, NFR-02):**
+   - `AttendanceEventListener` lắng nghe queue `attendance.recorded` (exchange `tmc.attendance`, quorum queue).
+   - `AttendanceRecordRepository.insertIfAbsent` dùng `ON CONFLICT (transaction_id) DO NOTHING` để bỏ bản ghi gửi lặp khi kiosk mất ack.
+   - Message lỗi không bị requeue vô hạn (`default-requeue-rejected: false`) mà chuyển sang dead-letter queue `attendance.recorded.dlq`.
+2. **Kết luận đối soát (ADR-10):** cùng `transaction_id` gửi lại với trạng thái `CONFIRMED`/`FAILED` thì chỉ được áp lên bản ghi đang
+   `PENDING_VERIFICATION` (`resolvePendingVerification`), nên gửi lặp không làm sai dữ liệu.
+3. **Phát hiện QR dùng lặp giữa các kiosk (ADR-09, Issue 2):** bản ghi mới có `nonce` trùng giao dịch khác (quét cùng QR ở hai kiosk khi mất WAN)
+   thì cả hai bị gắn cờ `flagged = true`, lý do `DUPLICATE_QR_NONCE`.
+4. **API tra cứu (RBAC + audit vào `attendance.audit_log`):**
+
+| Đường dẫn | Quyền |
+|---|---|
+| `GET /api/attendance?employeeId=<id>` | `VIEW_ATTENDANCE` (HR, quản đốc, ban điều hành) |
+| `GET /api/attendance/flagged` | `VIEW_ANOMALIES` (HR, bảo vệ, quản trị, ban điều hành) |
+| `GET /api/attendance/pending-verification` | `VIEW_ANOMALIES` |
+| `GET /api/attendance/count` → `{"total","flagged"}` | Công khai (chỉ số tổng, không có dữ liệu cá nhân) |
+
+Lấy token: `POST http://localhost:8081/api/auth/login` với `{"username":"hr01","password":"Tmc@2026"}`, rồi gửi `Authorization: Bearer <token>`.
 
 ## Phụ thuộc
 
-- `contracts`: dùng `AttendanceEvent`, `AttendanceMessaging`.
-- `RabbitMQ` (cổng `5672`) và `PostgreSQL` (cổng `5432`, DB `attendance`).
+- `contracts` (`AttendanceEvent`, `AttendanceMessaging`), `audit-lib` (RBAC, audit).
+- RabbitMQ (cổng 5672) và PostgreSQL (cổng 5432, DB `attendance`, schema `attendance`).
+- `TMC_AUTH_SECRET` giống identity-service.
 
 ## Cách chạy
 
-### Chạy toàn hệ thống bằng Docker (khuyến nghị)
 ```bash
-docker compose -f infra/docker-compose.yml up --build -d
-```
-
-### Chạy độc lập trong IDE / Maven
-```bash
-docker compose -f infra/docker-compose.yml up -d rabbitmq postgres
+docker compose -f infra/docker-compose.yml up --build -d          # toàn hệ thống
+docker compose -f infra/docker-compose.yml up -d rabbitmq postgres  # hoặc chỉ hạ tầng, rồi chạy trong IDE
 mvn -pl attendance-service spring-boot:run
 ```
 
-### Chạy kiểm thử (Testing)
+Không cài Maven/JDK thì chạy unit test qua Docker:
 
-#### 1. Chạy Unit Test toàn repo
-* Nếu máy đã cài Maven & JDK 21:
-  ```cmd
-  mvn verify
-  ```
-* Nếu chạy qua Docker (không cần cài Maven/JDK):
-  ```cmd
-  docker run --rm -v "%CD%:/src" -v m2-cache:/root/.m2 -w /src maven:3.9-eclipse-temurin-21 mvn verify
-  ```
-
-#### 2. Chạy Unit Test riêng module `kiosk-agent` và `attendance-service`
 ```cmd
-docker run --rm -v "%CD%:/src" -v m2-cache:/root/.m2 -w /src maven:3.9-eclipse-temurin-21 mvn -pl kiosk-agent,attendance-service -am test
+docker run --rm -v "%CD%:/src" -v m2-cache:/root/.m2 -w /src maven:3.9-eclipse-temurin-21 mvn verify
 ```
 
-#### 3. Test luồng End-to-End (Online) trên Docker Compose
-Khởi động toàn bộ hệ thống:
-```cmd
-docker compose -f infra/docker-compose.yml down -v
-docker compose -f infra/docker-compose.yml up --build -d
+## Kiểm thử mất WAN và gắn cờ
+
+Xem [docs/demo.md](../docs/demo.md), bước 2 và bước 3. Tóm tắt:
+
+```powershell
+./infra/chaos.ps1 -Action wan-down
+docker compose -f infra/docker-compose.yml --profile tools run --rm load-test --kiosk http://kiosk-1:8080 --identity http://identity-service:8080 --scans 50 --devices 25 --concurrency 10
+Invoke-RestMethod http://localhost:8082/api/sync/status     # bản ghi tồn, backoff
+./infra/chaos.ps1 -Action wan-up
+Invoke-RestMethod http://localhost:8084/api/attendance/count
 ```
-Quét thử 1 lượt tại `kiosk-1` và kiểm tra số bản ghi trên `attendance-service`:
-```cmd
-curl -X POST http://localhost:8082/api/scan -H "Content-Type: application/json" -d "{\"token\":\"EMP:E0001\",\"direction\":\"IN\"}"
-curl http://localhost:8084/api/attendance/count
-```
-
-#### 4. Test ngắt/nối WAN 50 lượt (Store-and-Forward & Backoff)
-```cmd
-:: 1. Ngắt kết nối WAN tới RabbitMQ
-docker network disconnect tmc-attendance_default tmc-attendance-rabbitmq-1
-
-:: 2. Quét 50 lượt khi mất WAN (kiosk vẫn mở cổng và lưu SQLite)
-for /L %i in (1,1,50) do @curl -s -X POST http://localhost:8082/api/scan -H "Content-Type: application/json" -d "{\"token\":\"EMP:E00%i\",\"direction\":\"IN\"}" > nul
-
-:: 3. Kiểm tra hàng đợi chờ đồng bộ và exponential backoff tại kiosk-1
-curl http://localhost:8082/api/sync/status
-
-:: 4. Nối lại WAN (giữ nguyên alias rabbitmq trong Docker network)
-docker network connect --alias rabbitmq tmc-attendance_default tmc-attendance-rabbitmq-1
-
-:: 5. Đợi vài giây và kiểm tra lại trung tâm (tổng bản ghi tăng đủ, pendingCount về 0)
-curl http://localhost:8084/api/attendance/count
-curl http://localhost:8082/api/sync/status
-```
-
-#### 5. Kiểm tra danh sách bản ghi bị gắn cờ / chờ xác minh
-```cmd
-curl http://localhost:8084/api/attendance/flagged
-curl http://localhost:8084/api/attendance/pending-verification
-```
-

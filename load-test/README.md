@@ -1,37 +1,47 @@
 # Load test
 
-Đo độ trễ p95 của luồng quét bằng Java và gọi đồng thời `/api/scan`.
+Đo độ trễ p95 của luồng quét (NFR-01: kiosk ≤ 2 giây lúc cao điểm, ~800 lượt mỗi nhà máy).
 
-## Chạy
+## Cách chạy
 
-Từ root repo:
-
-```bash
-mvn -pl load-test -am exec:java -Dexec.args="http://localhost:8082 800 40"
-```
-
-Tham số: `<kiosk-url> <tổng-lượt> <độ-đồng-thời>`. Mặc định là `http://localhost:8082`, `800`, `40`.
-
-## Interface và phụ thuộc
-
-- Entry point: `com.tmc.attendance.loadtest.LoadTestMain`; `run(url, total, concurrency)` trả về số lượt thành công/thất bại và p95 trong `RunResult`.
-- Gửi HTTP POST tới endpoint `/api/scan` của kiosk, không cần thêm thư viện HTTP ngoài JDK.
-- Phụ thuộc module `contracts` để dùng `QrTokenSigner` khi cấu hình khóa ký. Mặc định dùng token skeleton `EMP:<mã nhân viên>`.
-- Cần JDK 21, Maven 3.9 và kiosk đang chạy để thực hiện tải thật.
-
-Trong skeleton hiện tại, token mặc định dùng dạng `EMP:<mã nhân viên>`.
-Khi Hưng hoàn tất validator thật, đặt hai biến môi trường để load test ký token ngay trước mỗi request:
-
-- `LOAD_TEST_PRIVATE_KEY_PEM`: đường dẫn file khóa EC P-256 PKCS8 (PEM).
-- `LOAD_TEST_DEVICE_ID`: mã thiết bị load test.
+**Không cần cài Java** (hệ thống đang chạy bằng docker-compose):
 
 ```bash
-LOAD_TEST_PRIVATE_KEY_PEM=/path/device-private.pem LOAD_TEST_DEVICE_ID=load-device \
-  mvn -pl load-test -am exec:java -Dexec.args="http://localhost:8082 800 40"
+docker compose -f infra/docker-compose.yml --profile tools run --rm load-test
 ```
+
+**Có JDK 21 + Maven:**
+
+```bash
+mvn -pl load-test -am package -DskipTests
+java -jar load-test/target/load-test-0.1.0-SNAPSHOT.jar --kiosk http://localhost:8082 --identity http://localhost:8081 --out ket-qua.md
+```
+
+| Tham số | Mặc định | Ý nghĩa |
+|---|---|---|
+| `--kiosk` | `http://localhost:8082` | Kiosk cần đo |
+| `--identity` | `http://localhost:8081` | identity-service để đăng ký thiết bị |
+| `--scans` | 800 | Tổng số lượt quét |
+| `--devices` | 200 | Số điện thoại giả lập (nhân viên `E0001`…) |
+| `--concurrency` | 40 | Số luồng gửi đồng thời |
+| `--first-employee` | 1 | Bắt đầu từ nhân viên số mấy (tránh trùng với lần chạy khác) |
+| `--pin` | `123456` | PIN demo |
+| `--out` | | Ghi bảng kết quả Markdown ra file |
+
+Vẫn nhận cú pháp cũ: `<kiosk-url> <tổng-lượt> <độ-đồng-thời>`.
+
+## Cách hoạt động
+
+1. **Chuẩn bị:** mỗi điện thoại giả lập đăng nhập, tạo cặp khóa EC P-256 và đăng ký thiết bị giống hệt employee-qr-web,
+   rồi yêu cầu kiosk tải lại danh sách khóa.
+2. **Đo:** mỗi thiết bị quét tuần tự IN, OUT, IN… để không vướng anti-passback; mỗi lượt ký token **ngay trước khi gửi** bằng
+   `QrTokenSigner` (token chỉ sống 15 giây). Các thiết bị chạy song song.
+3. **Kết quả:** chỉ lượt `CONFIRMED` tính là thành công; lượt bị từ chối được thống kê theo lý do. In p50, p95, p99, max và kết luận NFR-01.
+
+Kết quả đã đo: xem [docs/ket-qua-kiem-thu.md](../docs/ket-qua-kiem-thu.md).
 
 ## Quy ước test
 
-- Unit test đặt trong `src/test/java`, dùng JUnit 5 và tên lớp kết thúc bằng `Test`.
-- Test không gọi dịch vụ ngoài; đo phần tính toán cục bộ bằng hàm thuần.
-- Validation trọng yếu chạy bằng `mvn verify`; CI phải xanh trước khi merge.
+- Unit test đặt trong `src/test/java`, dùng JUnit 5, tên lớp kết thúc bằng `Test`.
+- Test không gọi dịch vụ ngoài; logic thuần (percentile, chia lượt, đếm kết quả) được test riêng.
+- `mvn verify` phải xanh trước khi merge.
