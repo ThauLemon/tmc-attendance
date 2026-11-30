@@ -11,6 +11,7 @@ spring:
   sql:
     init:
       mode: always
+      schema-locations: classpath:schema.sql,classpath:audit-schema.sql
   rabbitmq:
     host: localhost
     port: 5672
@@ -26,3 +27,12 @@ management:
     web:
       exposure:
         include: health,info
+
+tmc:
+  rbac:
+    enabled: ${TMC_RBAC_ENABLED:true}
+  audit:
+    writer-username: ${AUDIT_WRITER_USERNAME:}
+    writer-password: ${AUDIT_WRITER_PASSWORD:}
+    reader-username: ${AUDIT_READER_USERNAME:}
+    reader-password: ${AUDIT_READER_PASSWORD:}
