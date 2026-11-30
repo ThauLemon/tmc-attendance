@@ -43,6 +43,28 @@ mvn verify                      # build + unit test toàn bộ
 mvn -pl kiosk-agent -am verify  # chỉ một module và các module nó phụ thuộc
 ```
 
+### Load test và chaos
+
+Sau khi hệ thống đã khởi động, chạy 800 lượt quét đồng thời (40 luồng):
+
+```bash
+mvn -pl load-test -am exec:java -Dexec.args="http://localhost:8082 800 40"
+```
+
+Script chaos trên Windows PowerShell:
+
+```powershell
+./infra/chaos.ps1 -Action disconnect-rabbitmq -RecoverySeconds 10
+./infra/chaos.ps1 -Action kill-kiosk -Kiosk kiosk-1 -RecoverySeconds 10
+```
+
+Hoặc trên Linux/macOS shell:
+
+```bash
+./infra/chaos.sh disconnect-rabbitmq 10
+./infra/chaos.sh kill-kiosk kiosk-1 10
+```
+
 Chạy một service từ IDE: bật RabbitMQ và PostgreSQL trước bằng
 `docker compose -f infra/docker-compose.yml up rabbitmq postgres`, rồi chạy lớp `*Application`.
 
