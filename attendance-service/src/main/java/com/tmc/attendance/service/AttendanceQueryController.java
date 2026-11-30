@@ -22,9 +22,23 @@ public class AttendanceQueryController {
         return repository.findByEmployee(employeeId);
     }
 
-    /** Tổng số bản ghi, dùng trong demo mất WAN: quét 50 lượt thì phải đủ 50, không trùng. */
+    /** Tổng số bản ghi và số bản ghi bị gắn cờ, dùng trong demo mất WAN / QR dùng lặp. */
     @GetMapping("/count")
     public Map<String, Long> count() {
-        return Map.of("total", repository.count());
+        return Map.of(
+                "total", repository.count(),
+                "flagged", repository.countFlagged());
+    }
+
+    /** Danh sách bản ghi bất thường (ví dụ quét cùng QR ở 2 kiosk khi mất WAN). */
+    @GetMapping("/flagged")
+    public List<Map<String, Object>> flagged() {
+        return repository.findFlagged();
+    }
+
+    /** Danh sách bản ghi chờ xác minh turnstile (ADR-10). */
+    @GetMapping("/pending-verification")
+    public List<Map<String, Object>> pendingVerification() {
+        return repository.findByStatus("PENDING_VERIFICATION");
     }
 }

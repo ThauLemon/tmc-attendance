@@ -23,7 +23,7 @@ public class AttendanceRecordRepository {
      */
     public boolean insertIfAbsent(AttendanceEvent e) {
         int inserted = jdbc.update("""
-                INSERT INTO attendance_record
+                INSERT INTO attendance.attendance_record
                     (transaction_id, employee_id, device_id, kiosk_id, site_id, direction, scanned_at, status, nonce)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (transaction_id) DO NOTHING
@@ -33,18 +33,66 @@ public class AttendanceRecordRepository {
         return inserted == 1;
     }
 
+    /** Kiểm tra có giao dịch khác đã dùng cùng nonce (ví dụ quét cùng QR ở 2 kiosk khi mất WAN). */
+    public boolean existsOtherWithSameNonce(String nonce, String transactionId) {
+        Boolean exists = jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM attendance.attendance_record
+                    WHERE nonce = ? AND transaction_id <> ?
+                )
+                """, Boolean.class, nonce, transactionId);
+        return Boolean.TRUE.equals(exists);
+    }
+
+    /** Gắn cờ các giao dịch dùng chung nonce để bảo vệ/HR hậu kiểm (ADR-09). */
+    public int flagByNonce(String nonce, String reason) {
+        return jdbc.update("""
+                UPDATE attendance.attendance_record
+                SET flagged = TRUE, flag_reason = ?
+                WHERE nonce = ? AND flagged = FALSE
+                """, reason, nonce);
+    }
+
     public List<Map<String, Object>> findByEmployee(String employeeId) {
         return jdbc.queryForList("""
-                SELECT transaction_id, employee_id, kiosk_id, site_id, direction, scanned_at, status, received_at
-                FROM attendance_record
+                SELECT transaction_id, employee_id, kiosk_id, site_id, direction, scanned_at, status,
+                       flagged, flag_reason, received_at
+                FROM attendance.attendance_record
                 WHERE employee_id = ?
                 ORDER BY scanned_at DESC
                 LIMIT 100
                 """, employeeId);
     }
 
+    public List<Map<String, Object>> findFlagged() {
+        return jdbc.queryForList("""
+                SELECT transaction_id, employee_id, device_id, kiosk_id, site_id, direction, scanned_at, status,
+                       nonce, flagged, flag_reason, received_at
+                FROM attendance.attendance_record
+                WHERE flagged = TRUE
+                ORDER BY received_at DESC
+                LIMIT 100
+                """);
+    }
+
+    public List<Map<String, Object>> findByStatus(String status) {
+        return jdbc.queryForList("""
+                SELECT transaction_id, employee_id, kiosk_id, site_id, direction, scanned_at, status,
+                       flagged, flag_reason, received_at
+                FROM attendance.attendance_record
+                WHERE status = ?
+                ORDER BY scanned_at DESC
+                LIMIT 100
+                """, status);
+    }
+
     public long count() {
-        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM attendance_record", Long.class);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM attendance.attendance_record", Long.class);
+        return total == null ? 0 : total;
+    }
+
+    public long countFlagged() {
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM attendance.attendance_record WHERE flagged = TRUE", Long.class);
         return total == null ? 0 : total;
     }
 }
