@@ -1,6 +1,7 @@
 # Kịch bản demo (quay video đính kèm report)
 
 Mỗi bước chứng minh một yêu cầu. Lệnh viết cho PowerShell trên Windows; Linux/macOS dùng `infra/chaos.sh` tương ứng.
+Lần đầu chạy demo thì đọc [huong-dan-chay-demo.md](huong-dan-chay-demo.md): bản chi tiết, có hàm tiện ích, kết quả mong đợi và xử lý sự cố.
 
 ## 0. Khởi động
 
