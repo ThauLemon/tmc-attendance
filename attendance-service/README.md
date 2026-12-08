@@ -49,7 +49,7 @@ Xem [docs/demo.md](../docs/demo.md), bước 2 và bước 3. Tóm tắt:
 
 ```powershell
 ./infra/chaos.ps1 -Action wan-down
-docker compose -f infra/docker-compose.yml --profile tools run --rm load-test --kiosk http://kiosk-1:8080 --identity http://identity-service:8080 --scans 50 --devices 25 --concurrency 10
+docker compose -f infra/docker-compose.yml --profile tools run --rm --no-deps load-test --kiosk http://kiosk-1:8080 --identity http://identity-service:8080 --scans 50 --devices 25 --concurrency 10
 Invoke-RestMethod http://localhost:8082/api/sync/status     # bản ghi tồn, backoff
 ./infra/chaos.ps1 -Action wan-up
 Invoke-RestMethod http://localhost:8084/api/attendance/count
