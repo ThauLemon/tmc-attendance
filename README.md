@@ -9,6 +9,10 @@ Kiến trúc giữ nguyên M1 (Service-based, xử lý tại kiosk, hàng đợi
 - Turnstile timeout hoặc kiosk sập giữa giao dịch: đối soát tự động và bởi bảo vệ (ADR-10).
 - RBAC tối thiểu và nhật ký kiểm toán chỉ ghi thêm ở mọi service.
 
+## Video demo
+
+https://youtu.be/TQhxeL7Mk7g
+
 ## Chạy toàn hệ thống bằng một lệnh
 
 Cần Docker Desktop. Không cần cài Java hay Maven để chạy.
