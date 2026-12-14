@@ -1,0 +1,88 @@
+\section{Các vấn đề phát sinh và giải pháp kiến trúc}
+\label{sec:issues}
+
+Đề bài M2 nêu hai vấn đề: hệ thống mất kết nối trong lúc xử lý giao dịch chấm công, và QR tĩnh bị lộ.
+Thiết kế M1 đã có store-and-forward (ADR-04) và QR động 30 giây (ADR-03), nhưng chính report M1 đã ghi nhận ba chỗ còn hở
+(hệ quả của ADR-02 và ADR-03). Vì vậy nhóm không kết luận ``M1 đã giải quyết'', mà làm theo bốn bước:
+liệt kê từng điểm có thể đứt, xem M1 xử lý tới đâu, chỉ ra lỗ hổng, rồi đề xuất thay đổi kiến trúc.
+
+\subsection{Issue 1: Mất kết nối trong lúc xử lý giao dịch}
+\label{sec:issue1}
+
+Một lượt chấm công đi qua bốn kết nối. Bảng~\ref{tab:issue1} phân tích từng kết nối.
+
+\begin{longtable}{L{2.6cm}L{3.2cm}L{4.1cm}L{4.6cm}}
+\caption{Phân tích điểm đứt của Issue 1}\label{tab:issue1}\\
+\toprule
+\textbf{Điểm đứt} & \textbf{M1 xử lý} & \textbf{Lỗ hổng} & \textbf{Đề xuất M2}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Điểm đứt} & \textbf{M1 xử lý} & \textbf{Lỗ hổng} & \textbf{Đề xuất M2}\\ \midrule
+\endhead
+Điện thoại ↔ Identity Service (4G) & QR do trung tâm cấp, sống 30 giây & Điện thoại mất 4G thì không lấy được QR mới, nhân viên không vào được cổng. \textbf{Lỗ hổng lớn nhất}, M1 tự ghi nhận ở hệ quả ADR-02 & QR sinh offline trên điện thoại bằng khóa riêng của thiết bị (\textbf{ADR-08}). Chỉ cần mạng một lần lúc đăng ký\\
+Kiosk ↔ Turnstile (LAN) & Timeout thì gắn \code{PENDING_VERIFICATION} & Chưa có quy trình xác minh; kiosk sập giữa giao dịch để lại bản ghi PENDING & Tra trạng thái theo \code{transaction_id}; đối soát tự động và bởi bảo vệ (\textbf{ADR-10})\\
+Kiosk ↔ Trung tâm (WAN) & Store-and-forward, khử trùng theo \code{transaction_id} & Các kiosk không biết về nhau: cùng một QR quét được ở hai kiosk; trạng thái đổi sau khi đã đồng bộ thì không lên trung tâm & Site Edge Node giữ nonce và IN/OUT chung (\textbf{ADR-09}, thiết kế); gắn cờ khi đồng bộ (đã cài); gửi lại khi đổi trạng thái (ADR-10)\\
+Trung tâm ↔ HR/Payroll & Retry, idempotency key, file dự phòng (ADR-06) & Đã ổn & Giữ nguyên\\
+\bottomrule
+\end{longtable}
+
+\paragraph{Cách giải pháp giảm thiểu Issue 1.}
+\begin{itemize}
+  \item \textbf{Mất mạng ở điện thoại:} sinh QR không cần mạng nữa. Trang employee-qr-web được service worker lưu sẵn, nên mở lại khi offline vẫn chạy.
+  \item \textbf{Mất WAN ở kiosk:} mọi bước quyết định mở cổng chạy cục bộ. Bản ghi nằm trong SQLite cho tới khi broker xác nhận.
+        Kiosk chỉ ngừng tự mở cổng khi danh sách khóa cũ hơn 24 giờ.
+  \item \textbf{Mất LAN tới turnstile hoặc kiosk sập:} bản ghi luôn có trước khi cổng mở (write-before-open). Trạng thái chưa rõ được
+        hỏi lại turnstile theo mã giao dịch, hoặc bảo vệ kết luận; kết luận được đồng bộ lên trung tâm như một bản ghi bình thường.
+  \item \textbf{Mất phản hồi ack từ broker:} kiosk gửi lại cùng \code{transaction_id}; trung tâm bỏ qua bản trùng.
+\end{itemize}
+
+\paragraph{Tích hợp vào kiến trúc.} Giải pháp xuất hiện trong: Hình~\ref{fig:cc} (điện thoại là component, kết nối đăng ký chỉ một lần),
+Hình~\ref{fig:seq-dangky} (sinh QR offline), Hình~\ref{fig:seq-wan} (mất WAN), Hình~\ref{fig:seq-adr10} (timeout), Bảng~\ref{tab:anhxa}
+(điện thoại và Site Edge Node là nút triển khai) và ADR-08, ADR-09, ADR-10.
+
+\subsection{Issue 2: Lộ QR tĩnh}
+\label{sec:issue2}
+
+Nhóm trình bày theo mô hình mối đe dọa (threat model): mỗi lớp bảo vệ chặn một kiểu tấn công cụ thể.
+
+\begin{longtable}{L{4cm}L{5.6cm}L{4.9cm}}
+\caption{Mô hình mối đe dọa và lớp bảo vệ cho QR}\label{tab:threat}\\
+\toprule
+\textbf{Kiểu tấn công} & \textbf{Lớp bảo vệ} & \textbf{Nơi cài đặt}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Kiểu tấn công} & \textbf{Lớp bảo vệ} & \textbf{Nơi cài đặt}\\ \midrule
+\endhead
+Chụp màn hình rồi dùng sau & Token chỉ sống 15 giây + 3 giây lệch giờ & \code{FreshnessRule}\\
+Dùng lại cùng QR ngay tại cổng & Nonce dùng một lần (khóa chính trong SQLite, INSERT nguyên tử) & \code{NonceReplayRule}, \code{SqliteNonceRegistry}\\
+Copy QR sang máy khác để tự sinh mã mới & QR gắn thiết bị: chỉ máy có khóa riêng mới ký được; khóa \code{extractable: false} & \code{DeviceSignatureRule}, \code{app.js}\\
+Sửa nội dung QR (đổi deviceId, thời gian) & Chữ ký ECDSA trên đúng chuỗi byte gửi đi & \code{QrTokenSigner.verify}\\
+Cài tài khoản lên nhiều điện thoại để cho mượn & Mỗi nhân viên một thiết bị ACTIVE; đăng ký máy mới thu hồi máy cũ & \code{DeviceRegistrationService}\\
+Điện thoại bị mất & Bảo vệ/quản trị thu hồi; kiosk ngừng nhận ở lần đồng bộ kế tiếp (≤ 30 giây) & \code{POST /api/devices/{id}/revoke}\\
+Quét IN cho người khác rồi tự IN tiếp & Anti-passback: đang IN thì không IN tiếp & \code{AntiPassbackRule}\\
+Dùng cùng QR ở hai kiosk khi mất WAN & Phát hiện khi đồng bộ, gắn cờ \code{DUPLICATE_QR_NONCE}; chặn tại cổng khi có Site Edge Node & \code{AttendanceEventListener}; ADR-09\\
+Gửi ảnh QR qua email bị lộ & Bỏ QR tĩnh trong email; email chỉ chứa link tới trang có đăng nhập & Thiết kế (ADR-08)\\
+Đánh cắp dữ liệu trên máy chủ để giả QR & Máy chủ chỉ giữ khóa công khai, không có khóa riêng nào để lộ & Kiến trúc (khác M1)\\
+\bottomrule
+\end{longtable}
+
+\paragraph{Một cơ chế giải cả hai vấn đề.} QR gắn thiết bị và sinh offline (ADR-08) vừa giải lỗ hổng lớn nhất của Issue 1
+(điện thoại mất mạng), vừa làm QR sao chép trở nên vô dụng (Issue 2). Danh sách khóa chỉ khoảng 1.400 khóa × 91 byte ≈ 130 KB,
+nên đẩy xuống kiosk rẻ hơn nhiều so với nhét chứng chỉ vào QR (QR sẽ dài gấp đôi và kiosk phải verify hai chữ ký).
+
+\paragraph{Giới hạn phải nói thẳng.} Nếu nhân viên cho mượn \emph{cả chiếc điện thoại} thì kỹ thuật không chặn hết được.
+Nhóm giảm thiểu bằng: bảo vệ tại cổng, phát hiện bất thường (cùng nhân viên xuất hiện ở hai nhà máy trong thời gian ngắn,
+IN mà không có OUT), và yêu cầu PIN hoặc sinh trắc học trước khi hiện QR (thiết kế, chưa cài ở M2).
+
+\paragraph{Tích hợp vào kiến trúc.} Giải pháp xuất hiện trong: module view của kiosk (gói \code{kiosk.qr}, Hình~\ref{fig:module-kiosk}),
+C\&C view (danh sách khóa đi từ Identity xuống kiosk, Hình~\ref{fig:cc}), data view (bảng \code{device}, \code{device_key},
+\code{used_nonce}, Bảng~\ref{tab:data}) và ADR-08.
+
+\subsection{Câu hỏi thiết kế nhóm đã trả lời}
+
+\begin{itemize}
+  \item \textbf{Site Edge Node sập thì kiosk làm gì?} Kiosk quay về chế độ cục bộ (nonce và anti-passback theo từng kiosk).
+        QR dùng lặp giữa các kiosk vẫn bị phát hiện khi đồng bộ. Vì vậy node không trở thành điểm hỏng làm dừng cổng.
+  \item \textbf{Kiosk mất đồng bộ bao lâu thì ngừng tự mở cổng?} 24 giờ (\code{kiosk.qr.max-key-list-age}). Đủ dài để qua một sự cố mạng
+        kéo dài cả ca, đủ ngắn để thiết bị bị thu hồi không còn hiệu lực quá một ngày.
+\end{itemize}

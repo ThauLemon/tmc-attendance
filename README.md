@@ -70,7 +70,8 @@ Chạy một service từ IDE: bật RabbitMQ và PostgreSQL trước bằng
 | [docs/kien-truc-views.md](docs/kien-truc-views.md) | Module view, C&C view, sequence, allocation view (deployment, implementation, work assignment) |
 | [docs/solid.md](docs/solid.md) | SOLID trỏ vào lớp và file thật |
 | [docs/ket-qua-kiem-thu.md](docs/ket-qua-kiem-thu.md) | Unit test, load test (p95), kiểm thử bảo mật QR, phần đã cài và chỉ thiết kế, truy vết NFR |
-| [docs/demo.md](docs/demo.md) | Kịch bản demo từng bước |
+| [docs/huong-dan-chay-demo.md](docs/huong-dan-chay-demo.md) | Hướng dẫn chạy demo chi tiết cho người mới: từng kịch bản, lệnh, kết quả đúng, xử lý sự cố |
+| [docs/demo.md](docs/demo.md) | Kịch bản demo từng bước (bản tóm tắt) |
 | [docs/reflection-nhap.md](docs/reflection-nhap.md) | Bản nháp Reflection |
 
 ## Cấu trúc repo

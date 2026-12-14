@@ -1,0 +1,39 @@
+\section{Kết luận}
+
+M2 giữ kiến trúc Service-based kết hợp xử lý tại kiosk và hàng đợi của M1, và chứng minh lựa chọn đó vẫn đúng khi chấm lại với trọng số mới.
+Hai vấn đề phát sinh được giải bằng thay đổi kiến trúc cụ thể: QR gắn thiết bị và sinh offline (ADR-08) giải cả điện thoại mất mạng lẫn QR bị sao chép;
+Site Edge Node (ADR-09, thiết kế) và phát hiện khi đồng bộ (đã cài) xử lý trường hợp các kiosk mất WAN không biết về nhau;
+đối soát giao dịch chưa xác định (ADR-10) đóng lỗ hổng cuối cùng của store-and-forward.
+
+Module Ghi nhận sự kiện chấm công đã chạy end-to-end, có 53 unit test trong CI, đạt NFR-01 với p95 = 281 ms ở tải nén gấp khoảng 700 lần tải thật,
+và chặn đúng các kiểu tấn công QR khi kiểm bằng token do trình duyệt ký. Các phần còn lại (Reporting, xuất HR/Payroll, Site Edge Node,
+mTLS và mã hóa khi lưu) đã có thiết kế và chỗ gắn trong code; đây là hướng phát triển tiếp theo.
+
+\section{Phân công nhiệm vụ}
+
+\begin{longtable}{L{3.3cm}L{9.2cm}L{2cm}}
+\caption{Phân công nhiệm vụ M2}\label{tab:phancong}\\
+\toprule
+\textbf{Thành viên} & \textbf{Nhiệm vụ (code và báo cáo)} & \textbf{Hoàn thành}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Thành viên} & \textbf{Nhiệm vụ} & \textbf{Hoàn thành}\\ \midrule
+\endhead
+Nguyễn Nhân Thành Châu (nhóm trưởng) & Walking skeleton, Maven multi-module, docker-compose, CI, tích hợp các nhánh; chạy kịch bản demo. Báo cáo: các góc nhìn kiến trúc (Mục~\ref{sec:views}), ghép báo cáo & \nhomdien{\%}\\
+Cao Thư Phú & identity-service: nhân viên, đăng ký thiết bị, danh sách khóa cho kiosk, đăng nhập employee-qr-web. Báo cáo: FR mới, use case mới (Mục 1) & \nhomdien{\%}\\
+Nguyễn Minh Hưng & Giao thức QR hai đầu: ký QR bằng WebCrypto, validator trong kiosk. Báo cáo: phân tích hai Issue (Mục~\ref{sec:issues}), cập nhật đánh giá kiến trúc & \nhomdien{\%}\\
+Lê Mai Nam & kiosk-agent: AccessService, SQLite, turnstile simulator, đối soát ADR-10, quét bằng webcam. Báo cáo: C\&C view, sequence diagram, kiến trúc logic & \nhomdien{\%}\\
+Võ Hùng Dũng & Đồng bộ (backoff, metric), attendance-service (idempotent, gắn cờ QR dùng lặp, quorum queue). Báo cáo: deployment view, kiến trúc vật lý & \nhomdien{\%}\\
+Nguyễn Phương Hoài Vũ & Load test, script chaos, quy ước unit test. Báo cáo: đặc tính kiến trúc và fitness function, kiểm thử và kết quả, chấm lại kiểu kiến trúc & \nhomdien{\%}\\
+Nguyễn Hoàng Anh & audit-lib (audit chỉ INSERT, RBAC), review SOLID. Báo cáo: ADR-08 đến ADR-10, SOLID, Reflection, nguyên tắc thiết kế & \nhomdien{\%}\\
+\bottomrule
+\end{longtable}
+
+\begin{thebibliography}{9}
+\bibitem{martin} R. C. Martin, \emph{Clean Architecture: A Craftsman's Guide to Software Structure and Design}, Prentice Hall, 2017.
+\bibitem{richards} M. Richards, N. Ford, \emph{Fundamentals of Software Architecture: An Engineering Approach}, O'Reilly Media, 2020.
+\bibitem{clements} P. Clements, F. Bachmann, L. Bass et al., \emph{Documenting Software Architectures: Views and Beyond}, 2nd ed., Addison-Wesley, 2010.
+\bibitem{sommerville} I. Sommerville, \emph{Software Engineering}, 10th ed., Pearson Education, 2016.
+\bibitem{webcrypto} W3C, \emph{Web Cryptography API}, W3C Recommendation, \url{https://www.w3.org/TR/WebCryptoAPI/}.
+\bibitem{nist} NIST, \emph{FIPS 186-5: Digital Signature Standard (DSS)}, 2023.
+\end{thebibliography}

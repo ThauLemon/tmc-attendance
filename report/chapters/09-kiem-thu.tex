@@ -1,0 +1,117 @@
+\section{Kiểm thử và kết quả}
+\label{sec:kiemthu}
+
+\subsection{Unit test}
+
+53 unit test chạy trong CI cho mỗi pull request (\code{mvn verify}). Phần lớn test lớp nghiệp vụ bằng cài đặt giả của interface,
+nên không cần Spring, RabbitMQ hay PostgreSQL; riêng kho SQLite được test với file SQLite thật.
+
+\begin{longtable}{L{3.2cm}cL{10.2cm}}
+\caption{Unit test theo module (tất cả đạt, JDK 21, ngày 30/11/2026)}\label{tab:unittest}\\
+\toprule
+\textbf{Module} & \textbf{Số test} & \textbf{Nội dung chính}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Module} & \textbf{Số test} & \textbf{Nội dung chính}\\ \midrule
+\endhead
+contracts & 4 & Ký/verify QR token, parse định dạng\\
+audit-lib & 9 & Token hết hạn, giả mạo vai trò, sai khóa; interceptor trả 401, 403 và ghi audit\\
+identity-service & 7 & Đăng nhập và audit; PIN có salt; đăng ký thiết bị; thu hồi máy cũ; từ chối khóa không phải P-256\\
+kiosk-agent & 24 & Write-before-open; timeout → PENDING\_VERIFICATION; validator thật (9 test: hết hạn, dùng lại, máy khác ký, thiết bị lạ, anti-passback, không đốt nonce khi bị từ chối, danh sách khóa quá cũ, sai định dạng); đồng bộ lại khi đổi trạng thái (SQLite thật); backoff; recovery; simulator; giải mã QR từ ảnh\\
+attendance-service & 4 & Idempotent theo \code{transaction_id}; gắn cờ nonce trùng; áp kết luận đối soát\\
+load-test & 5 & Percentile, chia lượt, chỉ tính CONFIRMED, parse tham số\\
+\midrule
+\textbf{Tổng} & \textbf{53} & \\
+\bottomrule
+\end{longtable}
+
+\subsection{Load test NFR-01}
+
+Load test chạy vào \textbf{kiosk-agent thật} (validator thật, SQLite thật, turnstile giả lập 50 ms) trên laptop Windows.
+Mỗi điện thoại giả lập đăng ký thiết bị giống hệt employee-qr-web, rồi quét tuần tự IN/OUT; mỗi lượt ký token mới ngay trước khi gửi.
+Lúc đo, RabbitMQ \emph{không chạy}, nên đây đồng thời là tình huống mất WAN (sync worker liên tục backoff).
+Identity Service được thay bằng một server giả cùng API chỉ để cấp khóa, vì máy đo không có PostgreSQL.
+
+\begin{table}[H]
+\centering
+\caption{Kết quả load test 800 lượt}
+\label{tab:loadtest}
+\begin{tabular}{L{6cm}L{6cm}}
+\toprule
+\textbf{Chỉ số} & \textbf{Giá trị}\\ \midrule
+Số lượt & 800 (200 thiết bị, 4 lượt mỗi thiết bị)\\
+Độ đồng thời & 40 luồng\\
+CONFIRMED & \textbf{800 / 800}\\
+Lỗi kết nối & 0\\
+Thời gian chạy & 2,5 giây (≈ 315 lượt/giây)\\
+p50 / p95 / p99 / max & 89 / \textbf{281} / 407 / 949 ms\\
+NFR-01 (p95 ≤ 2000 ms) & \textbf{Đạt}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Tải thật là 800 lượt trong 30 phút mỗi nhà máy (≈ 0,44 lượt/giây). Bài test nén 800 lượt vào 2,5 giây, khắt khe hơn tải thật khoảng 700 lần,
+và tất cả lượt dồn vào \emph{một} kiosk thay vì chia cho 4 kiosk. Kết quả trên docker-compose đầy đủ: \nhomdien{p95 khi chạy \code{--profile tools run --rm load-test}}.
+
+\subsection{Kiểm thử bảo mật QR đầu-cuối}
+
+Đăng ký thiết bị và sinh QR trên trang employee-qr-web thật trong trình duyệt Chromium, rồi gửi token vào kiosk thật.
+Đây là kiểm chứng cho rủi ro lớn nhất trong kế hoạch: chữ ký WebCrypto (P1363) phải verify được bằng Java.
+
+\begin{longtable}{L{5.2cm}L{5.2cm}L{4.1cm}}
+\caption{Kiểm thử bảo mật QR với token do trình duyệt ký}\label{tab:e2e}\\
+\toprule
+\textbf{Tình huống} & \textbf{Kết quả kiosk} & \textbf{Yêu cầu}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Tình huống} & \textbf{Kết quả kiosk} & \textbf{Yêu cầu}\\ \midrule
+\endhead
+Token do trình duyệt ký, lượt đầu & CONFIRMED, 57 ms & ADR-08, NFR-01\\
+Dùng lại đúng token đó & Từ chối: QR đã được dùng & Issue 2 (nonce)\\
+Sửa một ký tự giữa chữ ký & Từ chối: chữ ký không hợp lệ & Issue 2\\
+Token mới, quét IN lần hai & Từ chối: anti-passback & FR-17\\
+Token mới, quét OUT & CONFIRMED, 64 ms & \\
+Token cũ 44 giây (như ảnh chụp màn hình) & Từ chối: QR đã hết hạn & Issue 2\\
+Gọi API đối soát không có token & HTTP 401 & NFR-03\\
+Không có RabbitMQ & Cổng vẫn mở; \code{/api/sync/status} báo bản ghi tồn và backoff & Issue 1, NFR-02\\
+\bottomrule
+\end{longtable}
+
+\subsection{Kịch bản trên docker-compose}
+
+Các kịch bản dưới đây có lệnh đầy đủ trong \code{docs/demo.md}. Nhóm chạy trên máy có Docker và ghi kết quả.
+
+\begin{longtable}{L{6.2cm}L{4cm}L{4.3cm}}
+\caption{Kịch bản kiểm thử trên hệ thống đầy đủ}\label{tab:docker}\\
+\toprule
+\textbf{Kịch bản} & \textbf{Kỳ vọng} & \textbf{Kết quả}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Kịch bản} & \textbf{Kỳ vọng} & \textbf{Kết quả}\\ \midrule
+\endhead
+Cắt WAN (\code{chaos.ps1 -Action wan-down}), quét 50 lượt, nối lại & \code{total} tăng đúng 50, không trùng & \nhomdien{số trước/sau}\\
+Điện thoại bật chế độ máy bay & QR vẫn đổi mỗi 15 giây, vẫn qua cổng & \nhomdien{đạt/không}\\
+Kill kiosk giữa giao dịch, khởi động lại & Bản ghi PENDING được đối soát & \nhomdien{log}\\
+Cùng QR ở kiosk-1 và kiosk-2 khi mất WAN & Bản ghi bị gắn cờ \code{DUPLICATE_QR_NONCE} & \nhomdien{số bản ghi flagged}\\
+Simulator TIMEOUT, bảo vệ kết luận & Trung tâm chuyển PENDING\_VERIFICATION → CONFIRMED & \nhomdien{đạt/không}\\
+Nhân viên gọi API tra cứu của người khác & HTTP 403, có dòng audit & \nhomdien{đạt/không}\\
+\bottomrule
+\end{longtable}
+
+\subsection{Tổng hợp kiểm chứng NFR}
+
+\begin{table}[H]
+\centering
+\caption{Kiểm chứng NFR ở M2}
+\label{tab:nfr-kiemchung}
+\begin{tabular}{L{2cm}L{8cm}L{4.5cm}}
+\toprule
+\textbf{NFR} & \textbf{Bằng chứng} & \textbf{Kết luận}\\ \midrule
+NFR-01 & Load test p95 = 281 ms (giới hạn 2000 ms) & Đạt\\
+NFR-02 & Unit test SQLite thật; idempotent consumer; kịch bản cắt WAN & Đạt ở unit test; \nhomdien{kịch bản docker}\\
+NFR-03 & \code{RbacInterceptorTest}; 401 khi thiếu token; audit cả lượt bị từ chối & Đạt\\
+NFR-04 & QR không chứa mã NV/họ tên; PIN băm PBKDF2; API dữ liệu cá nhân có quyền & Đạt phần đã cài; mã hóa khi lưu là thiết kế\\
+NFR-05 & Kiosk mở cổng khi không có RabbitMQ; QR sinh không cần mạng & Đạt\\
+\bottomrule
+\end{tabular}
+\end{table}

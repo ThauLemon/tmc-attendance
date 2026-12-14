@@ -1,0 +1,27 @@
+% Sơ đồ seq-adr10 (biên dịch riêng: pdflatex fig-seq-adr10.tex)
+\documentclass[12pt,border=4pt]{standalone}
+\input{tikz-preamble}
+\begin{document}
+\begin{sequencediagram}
+\newthread{k}{Kiosk Agent}
+\newinst[2.6]{t}{Turnstile}
+\newinst[2.4]{r}{Recovery}
+\newinst[2.4]{g}{Bảo vệ}
+\newinst[2.8]{a}{Attendance}
+\begin{call}{k}{open(tx)}{t}{TIMEOUT}
+\end{call}
+\begin{callself}{k}{PENDING\_VERIFICATION}{}
+\end{callself}
+\begin{sdblock}{Mỗi 5 giây}{}
+  \begin{call}{r}{getStatus(tx)}{t}{TIMEOUT (chưa rõ)}
+  \end{call}
+\end{sdblock}
+\begin{call}{g}{resolve: CONFIRMED}{k}{}
+  \begin{callself}{k}{RBAC, audit, cập nhật}{}
+  \end{callself}
+\end{call}
+\mess{k}{gửi lại bản ghi}{a}
+\begin{callself}{a}{chuyển sang CONFIRMED}{}
+\end{callself}
+\end{sequencediagram}
+\end{document}

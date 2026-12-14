@@ -1,0 +1,20 @@
+% Sơ đồ context (biên dịch riêng: pdflatex fig-context.tex)
+\documentclass[12pt,border=4pt]{standalone}
+\input{tikz-preamble}
+\begin{document}
+\begin{tikzpicture}
+  \node[comp, minimum width=5cm, minimum height=2.6cm, fill=blue!10, font=\small\bfseries] (sys) at (0,0) {Hệ thống chấm công\\và kiểm soát ra vào QR};
+  \node[ext, minimum width=3.2cm] (nv) at (-5.6,0.9) {Nhân viên (điện thoại)};
+  \node[ext, minimum width=3.2cm] (gs) at (-5.6,0) {Giám sát sản xuất};
+  \node[ext, minimum width=3.2cm] (hr) at (-5.6,-0.9) {Nhân sự (HR)};
+  \node[ext, minimum width=3.2cm] (bv) at (5.6,0.9) {Bảo vệ};
+  \node[ext, minimum width=3.2cm] (qt) at (5.6,0) {Quản trị viên};
+  \node[ext, minimum width=3.2cm] (ld) at (5.6,-0.9) {Ban lãnh đạo};
+  \node[ext, fill=gray!30, minimum width=3.2cm] (pay) at (-2.4,-3.6) {Hệ thống HR/Payroll};
+  \node[ext, fill=gray!30, minimum width=3.2cm] (ts) at (2.4,-3.6) {Hệ thống turnstile};
+  \foreach \n in {nv,gs,hr} \draw[arr] (\n.east) -- (sys.west |- \n.east);
+  \foreach \n in {bv,qt,ld} \draw[arr] (\n.west) -- (sys.east |- \n.west);
+  \draw[arr] (sys.south -| pay) -- node[lbl, left=1mm]{dữ liệu chấm công,\\danh sách nhân viên} (pay.north);
+  \draw[arr] (sys.south -| ts) -- node[lbl, right=1mm]{mở cổng, tra trạng thái\\theo transaction\_id} (ts.north);
+\end{tikzpicture}
+\end{document}

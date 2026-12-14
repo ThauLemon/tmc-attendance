@@ -1,0 +1,32 @@
+% Sơ đồ seq-wan (biên dịch riêng: pdflatex fig-seq-wan.tex)
+\documentclass[12pt,border=4pt]{standalone}
+\input{tikz-preamble}
+\begin{document}
+\begin{sequencediagram}
+\newthread{k}{Kiosk Agent}
+\newinst[2.6]{db}{SQLite}
+\newinst[2.2]{t}{Turnstile}
+\newinst[2.4]{mq}{RabbitMQ}
+\newinst[2.4]{a}{Attendance}
+\begin{callself}{k}{kiểm QR: 4 luật}{hợp lệ}
+\end{callself}
+\begin{call}{k}{INSERT PENDING}{db}{}
+\end{call}
+\begin{call}{k}{open(transactionId)}{t}{OPENED}
+\end{call}
+\begin{call}{k}{UPDATE CONFIRMED}{db}{}
+\end{call}
+\begin{sdblock}{WAN mất}{backoff 2 → 60 giây}
+  \mess{k}{publish: thất bại, chưa đánh dấu}{mq}
+\end{sdblock}
+\begin{sdblock}{WAN có lại}{}
+  \begin{call}{k}{publish + chờ confirm}{mq}{ack}
+  \end{call}
+  \begin{call}{k}{đánh dấu synced}{db}{}
+  \end{call}
+  \mess{mq}{AttendanceEvent}{a}
+  \begin{callself}{a}{lưu idempotent, gắn cờ}{}
+  \end{callself}
+\end{sdblock}
+\end{sequencediagram}
+\end{document}

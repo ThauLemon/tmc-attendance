@@ -1,0 +1,104 @@
+\section{Cài đặt (Task 2)}
+\label{sec:caidat}
+
+\subsection{Module được chọn}
+
+Nhóm cài đặt module chính \textbf{Ghi nhận sự kiện chấm công} (Attendance Event Recording) chạy end-to-end, từ điện thoại tới PostgreSQL.
+Đây là luồng duy nhất chứng minh được cả bốn NFR và hai Issue trong một lần demo. Để luồng này chạy thật, nhóm cài thêm phần tối thiểu
+của Identity (đăng nhập, thiết bị) và Admin \& Audit (RBAC, audit).
+
+Mã nguồn: \repo
+
+\subsection{Công nghệ}
+
+\begin{table}[H]
+\centering
+\caption{Công nghệ sử dụng}
+\label{tab:stack}
+\begin{tabular}{L{4cm}L{10.5cm}}
+\toprule
+\textbf{Thành phần} & \textbf{Công nghệ}\\ \midrule
+Ngôn ngữ, framework & Java 21, Spring Boot 3.4 (Web, JDBC, AMQP, Actuator); Maven multi-module\\
+Kiosk & SQLite qua JdbcTemplate (WAL, một connection ghi), không dùng Hibernate; ZXing giải mã QR từ webcam\\
+Trung tâm & PostgreSQL 16 (schema theo service), RabbitMQ 3.13 (quorum queue, DLQ, publisher confirm)\\
+Điện thoại & Trang web tĩnh: WebCrypto (ECDSA P-256), IndexedDB, service worker, thư viện vẽ QR\\
+Bảo mật & ECDSA P-256 / SHA-256 dạng P1363 cho QR; HMAC-SHA256 cho access token; PBKDF2-HMAC-SHA256 cho PIN\\
+Hạ tầng & Docker, docker-compose (một lệnh chạy toàn hệ thống); GitHub Actions chạy \code{mvn verify} cho mỗi PR\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Cấu trúc repo}
+
+\begin{lstlisting}[language={},caption={Cấu trúc repo tmc-attendance},label=lst:repo]
+tmc-attendance/
+|-- contracts/            interfaces, DTOs, QrToken, QrTokenSigner
+|-- audit-lib/            JdbcAuditWriter, RBAC (RbacPolicy, RbacInterceptor, tokens)
+|-- identity-service/     accounts, devices, device keys; static/ = employee-qr-web
+|-- kiosk-agent/          AccessService, qr/ (validator + rules), SQLite, sync, recovery
+|-- attendance-service/   idempotent consumer, PostgreSQL, query API, duplicate flags
+|-- load-test/            800-scan load test with real signed tokens
+|-- infra/                docker-compose.yml, chaos.ps1, chaos.sh
+|-- docs/                 adr/, views, SOLID, test results, demo script
+`-- report/               this report (LaTeX)
+\end{lstlisting}
+
+\subsection{Các chức năng đã cài}
+
+\begin{longtable}{L{3.4cm}L{11.1cm}}
+\caption{Chức năng đã cài theo module}\label{tab:chucnang}\\
+\toprule
+\textbf{Module} & \textbf{Chức năng}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Module} & \textbf{Chức năng}\\ \midrule
+\endhead
+identity-service & Đăng nhập bằng mã nhân viên + PIN; đăng ký thiết bị (kiểm khóa EC P-256, thu hồi máy cũ); thu hồi thiết bị; danh sách khóa ACTIVE cho kiosk; đọc audit; dữ liệu demo E0001–E1400 và 5 tài khoản quản trị\\
+employee-qr-web & Đăng nhập, tạo cặp khóa non-extractable, đăng ký thiết bị, ký QR mỗi 15 giây không cần mạng, thanh đếm ngược, token dạng chữ dự phòng, chạy offline nhờ service worker\\
+kiosk-agent & Màn hình kiosk (camera + ô dán token); \code{SignedQrValidator} với 4 luật; đồng bộ khóa mỗi 30 giây; write-before-open; turnstile giả lập (OK/TIMEOUT/FAULT); store-and-forward có backoff và \code{/api/sync/status}; đối soát tự động; API đối soát cho bảo vệ có RBAC\\
+attendance-service & Consumer idempotent theo \code{transaction_id}; gắn cờ \code{DUPLICATE_QR_NONCE}; áp kết luận đối soát một chiều; API tra cứu có RBAC và audit\\
+audit-lib & Audit chỉ INSERT; vai trò, quyền, \code{RbacPolicy}; token HMAC; \code{RbacInterceptor} trả 401/403 và ghi audit\\
+load-test, infra & Load test tự đăng ký thiết bị và ký token thật; chaos \code{wan-down}/\code{wan-up}/\code{kill-kiosk}; docker-compose 7 container\\
+\bottomrule
+\end{longtable}
+
+\subsection{Phần đã cài đặt và phần chỉ thiết kế}
+
+\begin{longtable}{L{8.5cm}L{6cm}}
+\caption{Phần đã cài đặt và phần chỉ thiết kế}\label{tab:caidat-thietke}\\
+\toprule
+\textbf{Phần} & \textbf{Trạng thái}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Phần} & \textbf{Trạng thái}\\ \midrule
+\endhead
+Luồng ghi nhận ra vào end-to-end & Đã cài đặt\\
+QR gắn thiết bị, sinh offline (ADR-08) & Đã cài đặt\\
+Nonce một lần, anti-passback & Đã cài đặt, phạm vi \textbf{từng kiosk}\\
+Store-and-forward, publisher confirm, backoff, DLQ, quorum queue & Đã cài đặt\\
+Đối soát turnstile chưa xác định (ADR-10) & Đã cài đặt (tự động + API cho bảo vệ)\\
+Gắn cờ QR dùng lặp giữa các kiosk & Đã cài đặt (phát hiện khi đồng bộ)\\
+RBAC tối thiểu + audit chỉ INSERT & Đã cài đặt (token HMAC dùng chung khóa)\\
+Site Edge Node (ADR-09) & \textbf{Chỉ thiết kế}\\
+Màn hình đối soát cho bảo vệ & Chỉ có API\\
+PIN/sinh trắc học trước khi hiện QR & Chỉ thiết kế\\
+Reporting Service, xuất HR/Payroll (ADR-05, ADR-06) & Thiết kế ở M1, không code ở M2\\
+Điều chỉnh công (UC-08), đồng bộ danh sách nhân viên từ HR & Thiết kế ở M1\\
+mTLS, SQLCipher, PostgreSQL Primary/Standby & Thiết kế ở M1 (môi trường demo dùng HTTP trong mạng Docker)\\
+Đăng nhập SSO/OIDC & Thiết kế: thay \code{HmacAccessTokenService} bằng cài đặt \code{ITokenVerifier} khác\\
+\bottomrule
+\end{longtable}
+
+\subsection{Hướng dẫn chạy}
+
+Chỉ cần Docker Desktop, không cần cài Java:
+
+\begin{lstlisting}[language=bash,caption={Chạy toàn hệ thống bằng một lệnh},label=lst:run]
+docker compose -f infra/docker-compose.yml up --build
+# employee-qr-web : http://localhost:8081   (E0001 / PIN 123456)
+# kiosk-1, kiosk-2: http://localhost:8082, http://localhost:8083
+# attendance      : http://localhost:8084/api/attendance/count
+docker compose -f infra/docker-compose.yml --profile tools run --rm load-test
+\end{lstlisting}
+
+Kịch bản demo từng bước (cắt WAN, kill kiosk, QR dùng lặp, timeout, RBAC) nằm trong \code{docs/demo.md} của repo.

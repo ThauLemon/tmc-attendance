@@ -1,0 +1,264 @@
+\section{Cấu trúc kiến trúc (Structure)}
+\label{sec:structure}
+
+\subsection{So sánh các kiểu kiến trúc}
+
+Như ở M1, việc lựa chọn được tách thành hai cấp. Cấp 1 là kiểu kiến trúc cho phần trung tâm, được chấm điểm dưới đây.
+Cấp 2 là cách xử lý tại cổng (xử lý tại biên kết hợp hàng đợi), là pattern bổ sung nên không tính vào điểm.
+
+M2 có thêm các thành phần mới: đăng ký thiết bị, danh sách khóa thiết bị đẩy xuống kiosk, chuỗi luật kiểm QR,
+quy trình đối soát và Site Edge Node (thiết kế). Nhóm chấm lại với \textbf{trọng số Bảo mật tăng từ ×2 lên ×3} (Mục~\ref{sec:dactinh}).
+Thang điểm từng ô giữ nguyên M1 (1–5, 5 là tốt nhất); tổng trọng số là 18, điểm tối đa 90.
+
+\begin{table}[H]
+\centering
+\caption{Chấm lại các kiểu kiến trúc với trọng số M2}
+\label{tab:cham-diem}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Kiểu kiến trúc} & \textbf{Tin cậy} & \textbf{Hiệu năng} & \textbf{Sẵn sàng} & \textbf{Bảo mật} & \textbf{Tích hợp} & \textbf{Đơn giản} & \textbf{Tổng /90}\\
+ & ×5 & ×4 & ×3 & \textbf{×3} & ×1 & ×2 & (M1 /85)\\ \midrule
+Layered (monolith) & 3 & 3 & 2 & 3 & 3 & 5 & 55 (52)\\
+Modular monolith & 3 & 4 & 2 & 4 & 3 & 4 & 60 (56)\\
+\rowcolor{blue!8}\textbf{Service-based} & 4 & 4 & 4 & 4 & 4 & 3 & \textbf{70} (66)\\
+Event-driven & 3 & 5 & 4 & 3 & 4 & 2 & 64 (61)\\
+Microservices & 4 & 3 & 5 & 3 & 4 & 1 & 62 (59)\\
+Microkernel & 3 & 3 & 3 & 3 & 3 & 4 & 56 (53)\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Cơ sở chấm điểm giữ như M1: Service-based và Microservices có lỗi ở một dịch vụ không làm ngừng dịch vụ khác;
+Event-driven nhanh nhất nhưng khó bảo đảm xử lý đúng một lần; kiểu nguyên khối có Sẵn sàng thấp vì một lỗi triển khai làm ngừng mọi chức năng.
+Tăng trọng số Bảo mật làm khoảng cách giữa Service-based và Event-driven tăng từ 5 lên 6 điểm,
+vì ranh giới dịch vụ rõ ràng giúp đặt khóa và quyền theo miền (Identity giữ thiết bị, Kiosk chỉ giữ khóa công khai).
+
+\textbf{Thành phần mới có làm đổi kết quả không?} Không. Cả ba thành phần mới đều nằm gọn trong ranh giới dịch vụ đã có:
+đăng ký thiết bị thuộc Identity Service; danh sách khóa, chuỗi luật QR và đối soát thuộc Kiosk Agent;
+gắn cờ QR dùng lặp thuộc Attendance Service. Site Edge Node là một nút biên mới ở cấp 2, không phải dịch vụ trung tâm,
+nên không làm thay đổi phép so sánh ở cấp 1.
+
+Ở cấp 2, nhóm so sánh riêng ba cách xử lý trạng thái chung giữa các kiosk khi mất WAN:
+
+\begin{table}[H]
+\centering
+\caption{So sánh phương án trạng thái chung giữa các kiosk (cấp 2)}
+\label{tab:cap2}
+\begin{tabular}{L{4cm}L{4.6cm}L{5.4cm}}
+\toprule
+\textbf{Phương án} & \textbf{Ưu điểm} & \textbf{Nhược điểm}\\ \midrule
+Mỗi kiosk tự quyết, phát hiện khi đồng bộ (\textbf{M2 cài đặt}) & Đơn giản, không thêm điểm hỏng & QR dùng lặp giữa các kiosk chỉ bị phát hiện sau\\
+Site Edge Node mỗi nhà máy (\textbf{ADR-09, thiết kế}) & Chặn được ngay tại cổng; một nguồn khóa cho cả LAN & Thêm một nút phải vận hành; cần chế độ dự phòng khi node sập\\
+Kiosk hỏi trung tâm mỗi lượt & Luôn có dữ liệu mới nhất & Phụ thuộc WAN, phá NFR-01 và Issue 1\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Quyết định}
+
+Nhóm \textbf{giữ kiến trúc Service-based, kết hợp xử lý tại kiosk và hàng đợi thông điệp}. Lý do:
+\begin{itemize}
+  \item Vẫn đạt điểm có trọng số cao nhất (70/90) sau khi tăng trọng số Bảo mật.
+  \item Mọi thay đổi của M2 đặt được vào ranh giới dịch vụ sẵn có, không cần tách hay gộp dịch vụ. Đây là dấu hiệu ranh giới M1 chọn đúng.
+  \item Phần quan trọng nhất (kiểm QR, mở cổng) vẫn chạy cục bộ tại kiosk; nay thêm cả việc \emph{sinh QR} chạy cục bộ trên điện thoại.
+\end{itemize}
+
+\subsection{Kiến trúc logic}
+
+Nhóm áp dụng lại quy trình 5 bước của~\cite{richards} như M1, chỉ ghi lại những gì thay đổi.
+
+\textbf{Bước 1–2: Actor/action và component ban đầu.} Thêm các hành động mới:
+
+\begin{table}[H]
+\centering
+\caption{Bước 1–2: hành động mới ở M2}
+\label{tab:buoc12}
+\begin{tabular}{L{2.6cm}L{5.2cm}L{4cm}L{2.2cm}}
+\toprule
+\textbf{Actor} & \textbf{Hành động mới} & \textbf{Component} & \textbf{FR}\\ \midrule
+Nhân viên & Đăng ký điện thoại; hiển thị QR khi offline & Device Registry; QR Signer (trên điện thoại) & FR-15, FR-16\\
+Kiosk (hệ thống) & Tải danh sách khóa thiết bị; kiểm nonce và anti-passback & Device Key Directory; QR Rules & FR-16, FR-17\\
+Bảo vệ & Đối soát giao dịch chưa xác định; thu hồi thiết bị & Verification; Device Registry & FR-05, FR-15\\
+Attendance (hệ thống) & Gắn cờ QR dùng lặp khi đồng bộ & Anomaly Flagger & FR-17\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Bước 3: Phân tích trách nhiệm.}
+\begin{itemize}
+  \item \emph{QrValidator} của M1 làm quá nhiều việc (parse, hạn dùng, chữ ký, nonce, anti-passback). Tách thành \code{SignedQrValidator}
+        điều phối và bốn \code{QrValidationRule} độc lập. Thứ tự là một quyết định thiết kế: luật nonce chạy cuối,
+        để token bị luật khác từ chối không ``đốt'' mất nonce.
+  \item Nguồn khóa (\code{IDeviceKeySource}, gọi mạng) tách khỏi nơi tra khóa (\code{IDeviceKeyDirectory}, không gọi mạng),
+        để luồng quét không bao giờ chờ mạng.
+  \item Đối soát được tách thành hai phần: tự động (\code{PendingTransactionRecovery}) và thủ công cho bảo vệ (\code{VerificationController}).
+\end{itemize}
+
+\textbf{Bước 4: Phân tích theo đặc tính kiến trúc.}
+\begin{itemize}
+  \item \emph{Availability (Issue 1):} việc sinh QR được chuyển xuống điện thoại, nên điện thoại offline vẫn qua cổng.
+  \item \emph{Security (Issue 2):} khóa riêng nằm trên điện thoại và không xuất ra được; trung tâm và kiosk chỉ giữ khóa công khai.
+        Khác M1, trung tâm không còn khóa riêng ký QR, nên lộ máy chủ không làm lộ khả năng giả QR.
+  \item \emph{Reliability:} trạng thái đổi sau khi đã đồng bộ phải được gửi lại; trung tâm chỉ cho chuyển một chiều
+        PENDING\_VERIFICATION → CONFIRMED/FAILED.
+\end{itemize}
+
+\textbf{Bước 5: Gom nhóm thành dịch vụ.} Bảng~\ref{tab:services} là kết quả. Ở M2, Admin \& Audit Service được cài đặt dưới dạng thư viện dùng chung
+\code{audit-lib} để bớt một service triển khai; ranh giới logic vẫn giữ nguyên.
+
+\begin{longtable}{L{3.3cm}L{7.4cm}L{3.8cm}}
+\caption{Các dịch vụ và component chính ở M2}\label{tab:services}\\
+\toprule
+\textbf{Dịch vụ} & \textbf{Trách nhiệm (in đậm: mới ở M2)} & \textbf{Trạng thái M2}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Dịch vụ} & \textbf{Trách nhiệm} & \textbf{Trạng thái M2}\\ \midrule
+\endhead
+Kiosk Agent & Kiểm QR cục bộ, write-before-open, gọi turnstile, store-and-forward. \textbf{Đồng bộ danh sách khóa, chuỗi luật QR, đối soát ADR-10.} & Đã cài đặt (\code{kiosk-agent})\\
+Identity Service & Tài khoản, đăng nhập. \textbf{Đăng ký/thu hồi thiết bị, cấp danh sách khóa; phục vụ employee-qr-web.} & Đã cài đặt (\code{identity-service})\\
+Attendance Service & Nhận giao dịch, khử trùng, lưu trữ. \textbf{Gắn cờ QR dùng lặp, áp kết luận đối soát.} & Đã cài đặt (\code{attendance-service})\\
+Reporting Service & Báo cáo, dashboard, xuất HR/Payroll. & Chỉ thiết kế (M1)\\
+Admin \& Audit & RBAC, ghi audit chỉ INSERT, tra cứu audit. & Cài đặt dạng thư viện \code{audit-lib}\\
+\textbf{Site Edge Node} & \textbf{Nonce, trạng thái IN/OUT và khóa chung cho cả nhà máy (ADR-09).} & Chỉ thiết kế\\
+\bottomrule
+\end{longtable}
+
+\begin{figure}[H]
+\centering
+% Nguồn: figures/tikz/fig-cc.tex
+\includegraphics[width=\linewidth]{figures/tikz/fig-cc.pdf}
+\caption{Kiến trúc logic M2 (Component-and-Connector view). Nét đứt: chỉ thiết kế hoặc kết nối một lần.}
+\label{fig:cc}
+\end{figure}
+
+\paragraph{Luồng chính khi nhân viên quét QR} (khác M1 ở bước 1 và 2):
+\begin{enumerate}
+  \item Điện thoại tự ký token bằng khóa riêng của thiết bị, không cần mạng.
+  \item Kiosk tra khóa công khai theo \code{deviceId} trong danh sách đã đồng bộ, rồi chạy chuỗi luật: hạn dùng → chữ ký → anti-passback → nonce.
+  \item Kiosk ghi PENDING xuống SQLite trước, rồi mới gọi turnstile; cập nhật trạng thái theo phản hồi.
+  \item Sync worker đẩy bản ghi lên RabbitMQ ở nền; Attendance Service lưu idempotent và gắn cờ nonce trùng.
+\end{enumerate}
+Bước 1–3 diễn ra trong LAN nhà máy (thậm chí bước 1 trên chính điện thoại), nên đáp ứng NFR-01 và vẫn chạy khi mất WAN.
+
+\begin{figure}[H]
+\centering
+% Nguồn: figures/tikz/fig-seq-dangky.tex
+\includegraphics[width=0.95\linewidth]{figures/tikz/fig-seq-dangky.pdf}
+\caption{Sequence: đăng ký thiết bị và sinh QR offline (thay Hình 7 của M1)}
+\label{fig:seq-dangky}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+% Nguồn: figures/tikz/fig-seq-wan.tex
+\includegraphics[width=0.95\linewidth]{figures/tikz/fig-seq-wan.pdf}
+\caption{Sequence: quét QR khi mất WAN và store-and-forward (cập nhật Hình 8 của M1)}
+\label{fig:seq-wan}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+% Nguồn: figures/tikz/fig-seq-adr10.tex
+\includegraphics[width=0.95\linewidth]{figures/tikz/fig-seq-adr10.pdf}
+\caption{Sequence: turnstile timeout và đối soát (ADR-10, UC-17)}
+\label{fig:seq-adr10}
+\end{figure}
+
+\subsection{Kiến trúc vật lý}
+
+Kiến trúc vật lý của M1 (Hình~\ref{fig:m1-deploy}) giữ nguyên về nút và kết nối. M2 thêm hai điểm:
+điện thoại trở thành nơi thực thi (ký QR), và mỗi nhà máy có thể có một Site Edge Node (thiết kế).
+
+\subsubsection{Quy trình thiết kế kiến trúc vật lý qua 5 bước (cập nhật)}
+
+\textbf{Bước 1: Nút vật lý.} Như M1 (kiosk Mini-PC tại mỗi làn, turnstile, LAN công nghiệp, trung tâm dữ liệu, HR/Payroll), thêm:
+\begin{itemize}
+  \item \textbf{Điện thoại nhân viên} là môi trường thực thi của employee-qr-web: trình duyệt có WebCrypto, IndexedDB và service worker.
+  \item \textbf{Site Edge Node} (ADR-09, thiết kế): một máy trong VLAN kiosk của mỗi nhà máy.
+\end{itemize}
+
+\textbf{Bước 2: Ánh xạ component vào nút.}
+
+\begin{longtable}{L{4cm}L{3.2cm}L{3cm}L{4.3cm}}
+\caption{Ánh xạ component vào nút triển khai (M2)}\label{tab:anhxa}\\
+\toprule
+\textbf{Component} & \textbf{Nút} & \textbf{Môi trường} & \textbf{Lý do / truy vết}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Component} & \textbf{Nút} & \textbf{Môi trường} & \textbf{Lý do / truy vết}\\ \midrule
+\endhead
+employee-qr-web (QR Signer) & Điện thoại nhân viên & Trình duyệt (WebCrypto) & Sinh QR offline, khóa riêng không rời máy (ADR-08)\\
+Kiosk Agent (validator, store, sync, recovery) & Kiosk tại từng làn & Java 21 + SQLite (WAL) & Quyết định mở cổng cục bộ (NFR-01, ADR-02, ADR-04, ADR-10)\\
+Site Edge Node & Một máy/nhà máy & Thiết kế & Nonce và IN/OUT chung (ADR-09)\\
+Identity Service & Máy chủ trung tâm & Container & Thiết bị, đăng nhập, danh sách khóa (FR-15)\\
+Attendance Service & Máy chủ trung tâm & Container & Idempotent consumer, gắn cờ (NFR-02, FR-17)\\
+RabbitMQ & Cụm hàng đợi & Quorum queue + DLQ & Lưu bền thông điệp (NFR-02)\\
+PostgreSQL & Cụm CSDL & Schema theo dịch vụ & Mỗi service một schema: \code{identity}, \code{attendance}\\
+\bottomrule
+\end{longtable}
+
+\textbf{Bước 3: Kết nối.} Thêm hai kết nối so với M1: điện thoại → Identity Service (HTTPS, chỉ khi đăng ký thiết bị);
+kiosk → Identity Service (HTTPS mỗi 30 giây, token máy vai trò KIOSK) để tải danh sách khóa. Kết nối kiosk ↔ turnstile thêm thao tác
+\code{getStatus(transactionId)}.
+
+\textbf{Bước 4: Đối chiếu với đặc tính.}
+\begin{itemize}
+  \item NFR-01: lượt quét chỉ gồm tra bảng trong bộ nhớ, một phép verify ECDSA, hai lần ghi SQLite và một lệnh LAN.
+        Đo thực tế p95 = 281 ms (Mục~\ref{sec:kiemthu}).
+  \item NFR-05: không còn phụ thuộc điện thoại có mạng; kiosk tự xử lý tới 24 giờ không đồng bộ.
+  \item NFR-02: vẫn ba lớp bảo vệ của M1 (SQLite WAL → RabbitMQ bền → PostgreSQL), thêm đồng bộ lại khi đổi trạng thái.
+\end{itemize}
+
+\textbf{Bước 5: Số lượng và sơ đồ triển khai.} Giữ 4 kiosk mỗi nhà máy như M1; thêm 1 Site Edge Node mỗi nhà máy khi triển khai ADR-09.
+Môi trường demo dùng docker-compose với 2 kiosk (Hình~\ref{fig:deploy-demo}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/m1-deployment.png}
+\caption{Kiến trúc vật lý của M1 (vẫn đúng ở M2; Site Edge Node được thêm vào VLAN kiosk mỗi nhà máy)}
+\label{fig:m1-deploy}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+% Nguồn: figures/tikz/fig-deploy-demo.tex
+\includegraphics[width=\linewidth]{figures/tikz/fig-deploy-demo.pdf}
+\caption[Triển khai môi trường demo bằng docker-compose]{Triển khai môi trường demo bằng docker-compose (\texttt{infra/docker-compose.yml})}
+\label{fig:deploy-demo}
+\end{figure}
+
+\subsubsection{Cơ chế ngoại tuyến, sao lưu và bảo mật mạng}
+
+Ba cơ chế ở Mục 3.4.2–3.4.4 của M1 giữ nguyên ở mức thiết kế (SQLCipher, mTLS với TPM, PostgreSQL Primary/Standby, WAL archiving, VLAN, VPN).
+M2 cài đặt và kiểm chứng được phần ngoại tuyến:
+\begin{itemize}
+  \item Xác thực QR không cần mạng, nay kể cả \emph{sinh} QR không cần mạng (ADR-08).
+  \item Write-before-open; đối soát PENDING khi khởi động lại và định kỳ (ADR-10).
+  \item Đồng bộ theo lô 100 bản ghi, publisher confirm, exponential backoff 2 → 60 giây, theo dõi tại \code{/api/sync/status}.
+  \item Khử trùng tại trung tâm bằng \code{ON CONFLICT (transaction_id) DO NOTHING}; message lỗi sang dead-letter queue.
+\end{itemize}
+
+\subsection{Đánh giá kiến trúc so với yêu cầu}
+
+\begin{longtable}{L{2.2cm}L{5.6cm}L{2cm}L{4.7cm}}
+\caption{Truy vết NFR tới kiến trúc và bằng chứng M2}\label{tab:truyvet}\\
+\toprule
+\textbf{Yêu cầu} & \textbf{Cách kiến trúc đáp ứng} & \textbf{ADR} & \textbf{Bằng chứng M2}\\ \midrule
+\endfirsthead
+\toprule
+\textbf{Yêu cầu} & \textbf{Cách kiến trúc đáp ứng} & \textbf{ADR} & \textbf{Bằng chứng M2}\\ \midrule
+\endhead
+NFR-01 & Kiểm QR cục bộ, không gọi mạng; đồng bộ chạy nền & 02, 04, 08 & Load test 800 lượt: p95 = 281 ms\\
+NFR-02 & Write-before-open; publisher confirm; idempotent consumer; gửi lại khi đổi trạng thái & 04, 10 & Unit test SQLite thật; kịch bản cắt WAN \nhomdien{kết quả docker}\\
+NFR-03 & \code{@RequiresPermission} + \code{RbacInterceptor}; audit chỉ INSERT ở mọi service & 07 & \code{RbacInterceptorTest}; API trả 401/403 và ghi audit\\
+NFR-04 & QR chỉ chứa deviceId (không mã NV, không họ tên); PIN băm PBKDF2; API dữ liệu cá nhân có quyền & 03, 07, 08 & Rà soát định dạng token; \code{AuthServiceTest}\\
+NFR-05 & Sinh QR trên điện thoại; kiosk tự xử lý tới 24 giờ & 02, 08, 09 & Load test chạy khi không có RabbitMQ: 800/800 CONFIRMED\\
+NFR-06 & Xuất theo lịch qua adapter, có retry & 05, 06 & Chỉ thiết kế ở M2\\
+NFR-07 & Bảng audit chỉ INSERT, thu hồi quyền UPDATE/DELETE ở môi trường thật & 07 & Lớp \code{JdbcAuditWriter} không có update/delete\\
+\bottomrule
+\end{longtable}
+
+\textbf{Rủi ro còn lại:} QR dùng lặp giữa hai kiosk khi mất WAN chỉ bị phát hiện sau (cho tới khi có Site Edge Node);
+mọi service dùng chung một khóa HMAC cho token (cần thay bằng IdP/OIDC khi triển khai thật);
+cho mượn cả chiếc điện thoại thì kỹ thuật không chặn hết được (Mục~\ref{sec:issue2}).
